@@ -1,0 +1,4 @@
+{"file": "docs/REQUIREMENTS.md", "reason": "校验命令构造/profile 选择/字段映射是否与权威清单一致，尤其 Hook 顺序与 must_run_on_failure"}
+{"file": ".trellis/tasks/05-29-frubench-desktop/research/ipmitool-integration.md", "reason": "校验安全要点是否落实：禁 shell、密码不进 argv/日志/预览、备份失败即中止、读回校验、锁回保证执行"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "后端质量门槛：测试要求、禁用模式；命令构造/profile/校验逻辑是重点单测对象"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量门槛：lint/类型/可访问性"}

@@ -1,0 +1,5 @@
+{"file": "docs/REQUIREMENTS.md", "reason": "权威 FRU 命令/profile 清单：6 个 profile 的字段写/整块写/Hook/cipher，实现 ipmitool 命令构造与 SafeWrite 闭环时必须逐条对照"}
+{"file": ".trellis/tasks/05-29-frubench-desktop/research/ipmitool-integration.md", "reason": "ipmitool 安全集成模式：argv 数组传参、-E 避免 -P 泄露、预演脱敏、备份→写→读回校验、must_run_on_failure 锁回、fru print 防御式解析"}
+{"file": ".trellis/tasks/05-29-frubench-desktop/research/desktop-framework.md", "reason": "Tauri 2.x(Rust+React/TS)选型依据与各能力实现要点(进程 spawn / reqwest 自签证书 / 密钥链 / 打包)"}
+{"file": ".trellis/spec/backend/index.md", "reason": "后端(Rust 逻辑层)编码规范入口与 Pre-Development Checklist；bootstrap 后承载 Tauri/Rust 约定"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端(React/TS)编码规范入口；bootstrap 后承载组件/hook/状态/类型约定"}

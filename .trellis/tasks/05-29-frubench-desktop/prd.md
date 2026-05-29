@@ -1,0 +1,208 @@
+# brainstorm: FRUBench 桌面端 FRU 工具
+
+## Goal
+
+构建一款桌面端 GUI 工具，替代工程师手敲 `ipmitool` 命令和维护脚本来读写服务器 FRU
+信息（机箱/主板/产品的序列号、资产标签、料号等）。核心价值是把 FRU 这类**高风险写操作**
+收敛成一条**可确认、可备份、可校验、可回退**的本地流程，并支持多 BMC profile 自动适配、
+离线 bin 文件编辑、以及批量刷写。
+
+核心闭环：连接 BMC → 读取 FRU → 查看/编辑字段 → 预演命令 → 写前备份 → 写入 → 读回校验
+
+## What I already know
+
+来自 `docs/REQUIREMENTS.md`（领域命令清单非常完整）：
+
+* **底层执行**：调用 `ipmitool -H <host> -I lanplus -C <cipher> -U <user> -P <password>`，
+  要求**结构化传参，不拼 shell 字符串**。
+* **支持的 Profile**（6 种）：huawei-ibmc、openubmc、openbmc、openbmc-ax、
+  openbmc-huakun、generic。每个 profile 有不同的字段写命令、整块写、Hook/解锁流程、默认
+  cipher。
+* **三种字段写方式**：
+  1. 标准 `fru edit field <section> <index> "<value>"`（openbmc / generic 系）—— 只能改
+     已存在且非空字段；新增/扩展字段用整块写。
+  2. 华为/OpenUBMC OEM raw `0x30 0x90`（清事务 0x03 → 写字段 0x04 → 提交 0x06）。
+  3. 整块写 `fru write <fru_id> <bin>`（所有 profile 都支持）。
+* **写保护 Hook**：
+  * openbmc-ax：IPMI raw 0x3a 解锁/锁回（Mode A/B 都执行，Post-write 必须
+    `must_run_on_failure=true`）。
+  * openbmc-huakun：主板走 Redfish OEM（GET 取 ETag → POST 带 If-Match，支持自签证书开关），
+    BMC 板走 IPMI raw GPIO；Redfish 仅解锁写保护，不读写 FRU 数据。
+* **读取命令**（全 profile 通用）：`ipmitool -V` 探测、`mc info` 测连接、`fru print` 列槽、
+  `fru read/print <fru_id>` 读整块/文本、`fru write` 写整块。
+* **批量刷写**：CSV/模板一次性对一批主机写入，统一任务队列调度，逐机备份/写入/读回校验，
+  记录每台成功/失败，支持失败重试。
+
+来自仓库现状：
+
+* 这是一个**全新项目（greenfield）**，除 `docs/REQUIREMENTS.md` 外没有任何源码。
+* Trellis 已 init，`.trellis/spec/{backend,frontend}/` 已脚手架化但**全部为空**（待 bootstrap）。
+* spec 脚手架同时区分 backend / frontend，暗示项目预期是**前后端分层**（典型桌面框架如
+  Tauri/Electron 的 UI 层 + 逻辑层）。
+
+## Assumptions (temporary)
+
+* 桌面端 = 跨平台 GUI，**Windows + Linux + macOS 三平台全覆盖**（已确认）。这要求框架跨平台
+  打包成熟、且三平台都能稳定 spawn `ipmitool`。
+* `ipmitool` 作为外部 CLI 依赖由工具调用，而非用纯协议库重新实现 IPMI。待确认（research 中）。
+* 连接凭据（host/user/password/cipher）**加密持久化，优先 OS 密钥链**（Windows Credential
+  Manager / macOS Keychain / Linux Secret Service）（已确认）。密码本身也持久化但必须加密、
+  绝不落明文日志。
+  * 注意：批量刷写的 CSV/模板若含每台凭据，需单独定义其凭据来源策略（引用密钥链条目 vs
+    CSV 内联），后续问题再敲定。
+  * ipmitool 传参约定（已确认）：**使用 `-P` 传密码**（不使用 `-E`）。命令构造仍坚持
+    **argv 数组、禁拼 shell**（防注入）；密码在**日志与命令预演中必须脱敏**（按 argv 位置遮成
+    `********`）。注意已知权衡：`-P` 会使密码出现在 OS 进程列表（`ps`/`/proc/<pid>/cmdline`/
+    Windows Process Explorer），属用户明确接受的取舍。
+
+## MVP Scope (confirmed)
+
+三大能力**全部纳入 v1**（已确认）：
+
+1. **单机实时读写（核心闭环）** —— 连接 → 读 → 编辑 → 预演 → 备份 → 写 → 读回校验，
+   含 profile 自适配 + 写保护 Hook。
+2. **离线 bin 编辑/导入导出** —— 导入 bin、界面编辑、导出/整块写回。
+   * **深度：完整解析/重建 FRU 二进制结构**（Common Header / Chassis / Board / Product 区 +
+     校验和），界面逐字段编辑后重建 bin 并修正 checksum（与实时编辑共用同一套字段模型/表单）。
+3. **批量刷写** —— CSV/模板驱动，任务队列调度，逐机备份/写/校验 + 失败重试。
+
+**交付分期建议（仍属 MVP，但按依赖顺序落地）**：
+
+* 阶段 1：单机实时读写闭环（沉淀 SafeWrite 原语：备份 / 预演 / 写 / 读回 / Hook 锁回）。
+* 阶段 2：离线 bin 编辑（复用 FRU 解析/字段模型 + 整块写）。
+* 阶段 3：批量刷写（复用阶段 1 的 SafeWrite 原语，叠加队列调度 + CSV）。
+
+> 理由：离线 bin 与批量刷写都建立在单机闭环的安全写原语之上，先把闭环打稳能避免返工。
+
+## Open Questions
+
+全部前期阻塞/偏好问题已解决（平台、框架、MVP 范围、ipmitool 依赖、凭据存储、profile 选择、
+失败行为、bin 深度、审计）。剩余待实现阶段细化（非阻塞）：
+
+* 批量刷写 CSV/模板的每台凭据来源策略（引用密钥链条目 vs CSV 内联，明文风险权衡）——
+  进入阶段 3 前敲定。
+* `fru print` 各 profile 字段标签别名表的具体映射 —— 实现时对照真实设备输出补全。
+
+## Requirements (evolving)
+
+* 连接 BMC 并测试连通性（`mc info`），**手动选择** profile。
+* 读取并展示 FRU 字段（机箱/主板/产品三区）。
+* 编辑字段，按 profile 选用正确的写命令。
+* **写前预演**：展示将要执行的完整命令序列供用户确认。
+* **写前自动备份**：写入前先 `fru read` 备份整块 bin。
+* **写后读回校验**：写入后重新读取并比对（字段级 `fru print` + 字节级 `fru read`），确认成功。
+  * **不一致时**：醒目报错、标记失败，**不自动重试写入**，保留备份，由用户决定下一步（已确认）。
+* 自动处理 profile 对应的写保护解锁/锁回 Hook（含失败时必须锁回）。
+  * **锁回(post-hook)失败时**：弹醒目警告「设备可能仍处于解锁状态，需手动重锁」并给出具体重锁
+    命令，同时尽力重试锁回；该错误不被原写错误吞掉（已确认）。
+* **操作审计**：每次写操作记录到**本地 DB**（主机 / profile / 改动字段 / 时间 / 校验结果 /
+  备份文件路径），供高危不可逆写的追溯与批量逐机结果查询（已确认）。
+
+## Acceptance Criteria (evolving)
+
+* [ ] 启动时探测 `ipmitool -V`，缺失给可操作提示；解析顺序：配置路径→sidecar→PATH，UI 显示版本。
+* [ ] 能连接一个 BMC（`mc info` 测连通）、手动选择 profile 并读出 FRU 字段。
+* [ ] 编辑字段后能按 profile 生成正确的命令序列，并在预演中**脱敏**展示全部步骤（含备份/Hook）。
+* [ ] 写入前生成时间戳备份 bin（备份失败则中止）；写入后字段+字节读回比对一致才判成功。
+* [ ] 读回不一致：醒目报错、不自动重试、保留备份。
+* [ ] 写保护 Hook 数据驱动；锁回在失败路径下仍执行；锁回失败弹醒目警告并给重锁命令。
+* [ ] 密码用 `-P` 传入但**不落明文日志/预览**（按 argv 位置脱敏）；凭据经 OS 密钥链加密持久化。
+* [ ] 离线 bin：可导入→解析三区字段→编辑→重建 bin（修正 checksum）→导出/整块写回。
+* [ ] 批量：CSV/模板导入→队列调度→逐机备份/写/校验→记录成败→失败重试。
+* [ ] 每次写操作落本地 DB 审计（主机/profile/字段/时间/结果/备份路径）。
+
+## Definition of Done (team quality bar)
+
+* Tests added/updated（命令构造、profile 选择、校验逻辑是重点单测对象）。
+* Lint / typecheck / CI green。
+* Docs/notes updated if behavior changes。
+* Rollout/rollback considered（FRU 写入是高风险操作，备份/回退是核心需求）。
+* **代码注释、提交说明、开发者文档用中文**（已确认）。
+* **前端界面经 `/frontend-design` 技能产出设计后再实现**（已确认）。
+
+## Out of Scope (explicit)
+
+* **不重新实现 IPMI 协议**：一律通过 `ipmitool` CLI，不引入纯协议库。
+* **不做 profile 自动检测**：profile 由用户手动选择（后续可加自动推断为增强）。
+* **不做远程/云端服务**：纯本地桌面工具，凭据与审计 DB 均留在本机，不上传。
+* **FRU 以外的 BMC 管理**（电源控制、传感器、固件升级、SOL 等）不在范围。
+* **读回不一致不自动重写**、**不提供自动回滚**（保留备份供人工 `fru write` 恢复）。
+* 批量刷写的高级调度（并发度调优、跨网段发现、定时任务）暂不做，MVP 为顺序/有限并发队列。
+
+## Technical Notes
+
+* 源文档：`docs/REQUIREMENTS.md`（FRU 命令/profile 完整清单）。
+* 关键安全点：FRU 写是高风险、可能不可逆的操作；密码会出现在命令行参数中（进程列表泄露风险，
+  需注意不落日志、不拼 shell）。
+* `must_run_on_failure=true` 的锁回 Hook 是正确性关键路径。
+
+## Technical Approach
+
+* **桌面框架：Tauri 2.x**（Rust 核心 + React + TypeScript 前端）（已确认）。
+  * Rust 侧承担 backend 逻辑层：ipmitool 进程编排、SafeWrite 闭环、profile 适配、Redfish HTTP、
+    凭据/密钥链、本地 DB（批量任务队列与逐机结果）；通过 Tauri IPC command 暴露给前端。
+  * React/TS 侧承担 frontend：连接面板、FRU 字段表单、命令预演确认、批量队列与状态视图。
+    前端框架确定为 **React + TypeScript**（已确认）。
+    * 前端 UI/UX 设计走 **`/frontend-design` 技能**（已确认）——在实现前端界面前先用该技能产出
+      设计，再据此落地组件。
+  * 本地持久化（审计日志 + 批量任务队列）用 **SQLite**（Rust 侧 sqlx/SeaORM）（已确认）。
+  * **代码注释与文档一律用中文**（已确认）——Rust 与 TS 的注释、提交说明、面向开发者的文档均用
+    中文。注：仓库现有 spec 脚手架声明文档用英文，本任务以用户要求的中文为准，spec bootstrap 时
+    一并改为中文约定。
+  * 这一边界与仓库 `.trellis/spec/{backend,frontend}/` 的拆分天然对应。
+* **ipmitool 调用：argv 数组传参，禁用 shell**（`std::process::Command::args`）。密码用
+  `-P` 传入（用户明确选择，不用 `-E`）；密码在日志与命令预演中按 argv 位置脱敏成 `********`。
+  已知 `-P` 会使密码进入 OS 进程列表，属已接受的取舍。
+* **Profile 选择：纯手动**（已确认）。用户连接时从下拉手动选择 BMC profile，工具不自动推断。
+  理由：选错 profile = 用错写命令/Hook = 高危，手动选最可控、实现最简单。每个 profile 仍是
+  **数据驱动声明**（命令集 + Hook 列表 + 默认 cipher），便于后续扩展新厂商。
+* **ipmitool 依赖：混合解析**（已确认）。启动时 `ipmitool -V` 探测；解析优先级
+  **用户配置路径 → 内置 sidecar → PATH 回退**，并在 UI 显示检测到的版本。缺失时给可操作提示
+  （而非崩溃）。打包内置 sidecar 需遵守 ipmitool 的 GPL 分发条款，Windows 构建的
+  `lanplus`/`fru` 行为需早期验证。
+* **SafeWrite 原语**：备份(`fru read`→保留时间戳 bin) → 预演确认(脱敏) → pre-hook 解锁 →
+  写入 → 读回校验(字段 `fru print` + 字节 `fru read`) → post-hook 锁回(数据驱动、
+  `must_run_on_failure` 走 Rust `Drop`/`scopeguard` 保证执行)。备份永不自动删除；备份失败则中止。
+
+## Decision (ADR-lite)
+
+**Context**：全新跨平台桌面工具，需安全编排大量 `ipmitool`/`raw` 命令、自签证书 Redfish、
+bin 读写、OS 密钥链、批量队列；仓库 spec 已按 backend/frontend 拆分，暗示 web-UI + 逻辑核架构。
+
+**Decision**：选用 **Tauri 2.x（Rust + React/TS）**。理由：argv 数组 spawn 对高危 raw 命令最安全、
+reqwest 处理自签证书/ETag 干净、包体最小、原生 OS 密钥链、IPC 边界 1:1 对应仓库 spec 拆分。
+
+**Consequences**：
+* 收益：最小分发体积、端到端类型安全、最强的注入防护。
+* 代价/风险：Rust 学习曲线；Linux 端 WebKitGTK 跨发行版渲染差异需在三平台早期联测。
+* 退路：若 Rust 投入受阻，可退 Electron（满足全部硬需求，代价是包体与渲染进程加固）。
+
+## Implementation Plan (small PRs)
+
+> 约定：所有代码注释/提交说明/开发者文档用**中文**；每个含前端界面的 PR 在编码前先用
+> **`/frontend-design`** 产出该界面的设计稿，再据此实现组件。
+
+* **PR1 脚手架**：Tauri 2.x + React/TS 工程骨架；Rust ipmitool 执行器（argv 数组 + `-E` env，
+  禁 shell）；`ipmitool -V` 探测 + 混合路径解析；profile 数据模型（命令集/Hook/cipher 声明）；
+  单测覆盖命令构造与 profile 选择。
+* **PR2 SafeWrite 闭环**：先 `/frontend-design` 设计连接面板/FRU 字段表单/命令预演确认界面；
+  再实现连接(`mc info`)/读取/字段表单/命令预演(脱敏)/时间戳备份/写入/字段+字节读回校验/
+  数据驱动写保护 Hook（`Drop`/scopeguard 保证锁回）；6 个 profile 全覆盖；读回不一致与锁回
+  失败的安全行为。
+* **PR3 凭据 + 审计**：OS 密钥链集成（Win Cred Mgr / macOS Keychain / Linux Secret Service）；
+  SQLite 审计日志（主机/profile/字段/时间/结果/备份路径）。
+* **PR4 离线 bin**：先 `/frontend-design` 设计 bin 导入/编辑/导出界面；再实现 FRU 二进制编解码
+  （Common Header/Chassis/Board/Product + checksum）；导入→解析→复用字段表单编辑→重建 bin→
+  导出/整块写回。
+* **PR5 批量刷写**：先 `/frontend-design` 设计 CSV 导入/批量队列/逐机状态界面；再实现 CSV/模板
+  导入；任务队列调度（顺序/有限并发）；逐机备份/写/校验；逐机结果落 DB；失败重试。
+* **PR6 收尾**：三平台打包（含 sidecar 与 GPL 合规）、Linux WebKitGTK 联测、文档。
+
+## Research References
+
+* [`research/desktop-framework.md`](research/desktop-framework.md) —— 桌面框架对比；推荐
+  **Tauri 2.x（Rust 核 + React/TS）**，Electron 为快速落地的退路，Wails 为折中；WPF/MAUI 不满足
+  Linux，Qt/Flutter 与仓库 web-frontend 脚手架冲突。
+* [`research/ipmitool-integration.md`](research/ipmitool-integration.md) —— ipmitool 安全集成：
+  argv 数组传参（禁 shell）、`-E`/IPMI_PASSWORD 避免 `-P` 进程列表泄露、预演脱敏、备份→写→读回
+  校验闭环、数据驱动的 `must_run_on_failure` 锁回 Hook、`-V` 探测、`fru print` 防御式解析。
