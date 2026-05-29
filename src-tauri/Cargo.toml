@@ -1,0 +1,28 @@
+[package]
+name = "frubench"
+version = "0.1.0"
+description = "FRUBench —— 桌面端 FRU 操作工具"
+authors = ["FRUBench"]
+edition = "2021"
+rust-version = "1.77"
+
+# core 领域逻辑作为库暴露，便于纯单测；Tauri 二进制依赖此库
+[lib]
+name = "frubench_lib"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.2", features = [] }
+
+[dependencies]
+tauri = { version = "2.11.2", features = [] }
+tauri-plugin-shell = "2.3.5"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+thiserror = "2.0.17"
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
+
+[features]
+# 默认启用自定义协议，Tauri 生产构建需要
+custom-protocol = ["tauri/custom-protocol"]
