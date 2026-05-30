@@ -256,8 +256,21 @@ reqwest 处理自签证书/ETag 干净、包体最小、原生 OS 密钥链、IP
   * 56 单测（其中 11 个 fru_binary）；前后端检查全绿。
   * **留待**：整块写回 BMC（走 SafeWrite fru write 路径，需已连接 + 真机）；dialog/fs 真实文件
     读写待 tauri dev 验；6-bit/BCD 字段仅解码不写出（写出统一 ASCII，符合工具惯例）。
-* **PR5 批量刷写**：先 `/frontend-design` 设计 CSV 导入/批量队列/逐机状态界面；再实现 CSV/模板
-  导入；任务队列调度（顺序/有限并发）；逐机备份/写/校验；逐机结果落 DB；失败重试。
+* **PR5 批量刷写**【已完成】（PR5a 后端 + PR5b 前端）：
+  * 后端 core/batch：CSV 解析（host/user/password/profile/fru_id + c1/b2/p4 字段列，映射 §1.3）；
+    run_batch 有限并发（thread::scope + 原子分发，并发上限）逐机 SafeWrite + 进度回调；
+    failed_indices 筛重试。IPC parse_batch_csv（脱敏预览）/ execute_batch（并发 + 审计串行加锁 +
+    batch://progress 事件）。**CSV 内联明文密码（用户知情确认的红线例外）：仅内存逐机取用，
+    绝不进审计/日志/事件/预览，前端密码列脱敏 + 用后删文件警示。**
+  * 前端 features/batch：导入 CSV → 脱敏预览表（含明文警示）→ 并发度可选 + 实时进度事件 + 逐机
+    结局/失败汇总/detail 展开。
+  * 66 单测（含并发峰值≤上限、失败收集、进度回调、密码不入摘要）；前后端检查全绿。
+  * **留待**：批量逐机真实写入待真机联调（CSV→预览→进度链路本机可验）；batch_job/batch_item
+    跨会话持久化表后续（当前实时事件 + 复用 write_audit）。
+
+> **MVP 三大能力至此全部落地**：单机实时读写闭环（PR2）、离线 bin 编辑（PR4）、批量刷写（PR5），
+> 外加凭据 + 审计（PR3）。剩 PR6 收尾（打包 + 三平台联测）。
+
 * **PR6 收尾**：三平台打包（含 sidecar 与 GPL 合规）、Linux WebKitGTK 联测、文档。
 
 ## Research References
