@@ -5,13 +5,14 @@ import {
 } from "antd";
 import {
   ImportOutlined, ClusterOutlined, PlayCircleOutlined, InboxOutlined, WarningOutlined,
+  DownloadOutlined,
 } from "@ant-design/icons";
-import { open } from "@tauri-apps/plugin-dialog";
-import { readTextFile } from "@tauri-apps/plugin-fs";
-import { parseBatchCsv, executeBatch, onBatchProgress } from "../../api";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
+import { parseBatchCsv, executeBatch, onBatchProgress, batchCsvTemplate } from "../../api";
 import type { BatchPreviewRow, ItemOutcome } from "../../types";
 
-const { Text } = Typography;
+const { Text, Paragraph } = Typography;
 
 /** 结局标签（与历史审计一致的分色）。 */
 function ResultTag({ result }: { result: string }) {
@@ -60,6 +61,19 @@ export function BatchPage() {
     }
   };
 
+  // 下载示例 CSV 模板（与后端解析契约同源）
+  const onDownloadTemplate = async () => {
+    try {
+      const dest = await save({ defaultPath: "frubench-batch-template.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
+      if (!dest) return;
+      const text = await batchCsvTemplate();
+      await writeTextFile(dest, text);
+      message.success(`模板已保存：${dest}`);
+    } catch (e) {
+      message.error(`保存模板失败：${String(e)}`);
+    }
+  };
+
   const onExecute = async () => {
     if (!csvText) return;
     setRunning(true);
@@ -90,8 +104,49 @@ export function BatchPage() {
     return (
       <Card className="paper-card" size="small" title={<Space><ClusterOutlined />批量刷写</Space>}>
         <Empty image={<InboxOutlined style={{ fontSize: 48, color: "#bbb" }} />} description="导入 CSV 以批量刷写一批主机">
-          <Button type="primary" icon={<ImportOutlined />} onClick={onImport}>导入 CSV</Button>
+          <Space>
+            <Button type="primary" icon={<ImportOutlined />} onClick={onImport}>导入 CSV</Button>
+            <Button icon={<DownloadOutlined />} onClick={onDownloadTemplate}>下载模板</Button>
+          </Space>
         </Empty>
+
+        <Alert
+          style={{ marginTop: 20 }}
+          type="info"
+          showIcon
+          message="CSV 列说明"
+          description={
+            <div>
+              <Paragraph style={{ marginBottom: 8 }}>
+                必填列：<Text strong className="mono">host, user, password, profile, fru_id</Text>。
+                字段列形如 <Text strong className="mono">c1 / b2 / p4</Text>（区+位置序，映射标准字段定位）；
+                空单元格表示该机不改该字段。
+              </Paragraph>
+              <Table
+                size="small"
+                pagination={false}
+                rowKey="col"
+                columns={[
+                  { title: "列名", dataIndex: "col", width: 110, render: (v: string) => <span className="mono">{v}</span> },
+                  { title: "含义", dataIndex: "meaning" },
+                ]}
+                dataSource={[
+                  { col: "host", meaning: "BMC 主机地址（必填）" },
+                  { col: "user", meaning: "登录用户名（必填）" },
+                  { col: "password", meaning: "明文密码（必填，仅内存执行时取用，用后请删除该 CSV）" },
+                  { col: "profile", meaning: "BMC profile id，如 openbmc-ax / ibmc（必填）" },
+                  { col: "fru_id", meaning: "FRU 槽位号，如 0（必填）" },
+                  { col: "c0 / c1", meaning: "机箱 Chassis 字段（料号 / 序列号）" },
+                  { col: "b0…b6", meaning: "主板 Board 字段（厂商 / 产品 / 序列号 / 料号…）" },
+                  { col: "p0…p8", meaning: "产品 Product 字段（厂商 / 名称 / 序列号 / 资产标签…）" },
+                ]}
+              />
+              <Paragraph type="warning" style={{ marginTop: 8, marginBottom: 0 }}>
+                <WarningOutlined /> 模板含明文密码占位，请填入真实密码后导入；执行完毕及时删除该 CSV，避免明文泄露。
+              </Paragraph>
+            </div>
+          }
+        />
       </Card>
     );
   }

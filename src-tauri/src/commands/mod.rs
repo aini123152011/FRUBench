@@ -12,7 +12,7 @@ use crate::core::ipmitool::{IpmitoolInfo, IpmitoolResolver};
 use crate::core::profile::{Profile, ProfileStore};
 use crate::core::safe_write::{self, FieldEdit, PlanStep, ProcessExecutor, SafeWriteResult};
 use crate::infra::db::{AuditDb, AuditEntry, AuditRecord};
-use crate::infra::{credentials, persist};
+use crate::infra::{backup, credentials, persist};
 
 /// Tauri 托管的应用状态：profile 存储 + 审计库。
 pub struct AppState {
@@ -399,6 +399,12 @@ pub struct BatchPreviewRow {
     pub has_password: bool,
 }
 
+/// 返回示例 CSV 模板文本（供前端「下载模板」）。
+#[tauri::command]
+pub fn batch_csv_template() -> String {
+    batch::csv_template()
+}
+
 /// 解析 CSV 文本为脱敏预览行（密码不外传）。
 #[tauri::command]
 pub fn parse_batch_csv(text: String) -> Result<Vec<BatchPreviewRow>, String> {
@@ -498,4 +504,141 @@ pub fn execute_batch(
 
     let outcomes = batch::run_batch(&items, concurrency, run_one, on_progress);
     Ok(outcomes)
+}
+
+// ===== 备份 / 恢复 =====
+
+/// 列举统一备份目录下的历史备份 bin（按修改时间倒序）。
+#[tauri::command]
+pub fn list_backups() -> Result<Vec<backup::BackupFile>, String> {
+    backup::list_backups().map_err(|e| e.to_user_message())
+}
+
+/// 读取一个备份文件的字节（供前端 decode 查看；备份目录在 fs 插件范围外，故走后端读）。
+///
+/// `name_or_path` 经 [`backup::resolve_backup_path`] 解析（绝对路径原样、相对名落统一目录，
+/// 防目录穿越）。
+#[tauri::command]
+pub fn read_backup(name_or_path: String) -> Result<Vec<u8>, String> {
+    let path = backup::resolve_backup_path(&name_or_path).map_err(|e| e.to_user_message())?;
+    std::fs::read(&path).map_err(|e| format!("读取备份失败：{e}"))
+}
+
+/// 生成「整块写回恢复」的脱敏预演计划（fru write <fru_id> <backup>）。
+///
+/// 恢复是高危整块写，UI 先展示此预演供确认；真实执行（接 ipmitool）留真机阶段。
+#[tauri::command]
+pub fn build_restore_plan(
+    conn: Connection,
+    fru_id: u8,
+    backup_name: String,
+) -> Result<Vec<safe_write::PlanStep>, String> {
+    use crate::core::ipmitool::render_argv_masked;
+    let path = backup::resolve_backup_path(&backup_name).map_err(|e| e.to_user_message())?;
+    let path_str = path.to_string_lossy().into_owned();
+    let step = safe_write::PlanStep {
+        kind: "restore".into(),
+        desc: format!("整块写回 fru_id {fru_id}（从备份恢复，覆盖当前 FRU 内容）"),
+        commands: vec![render_argv_masked(
+            &crate::core::command_builder::fru_write(&conn, fru_id, &path_str),
+        )],
+        must_run_on_failure: false,
+    };
+    Ok(vec![step])
+}
+
+// ===== 命令清单（关于·帮助 / 设置页应用内展示） =====
+
+/// 命令清单的一组（按 REQUIREMENTS.md 分节）。
+#[derive(serde::Serialize)]
+pub struct CommandRefItem {
+    /// 用途说明（中文）。
+    pub label: String,
+    /// 脱敏后的命令文本。
+    pub command: String,
+}
+
+/// 命令清单的一个分节。
+#[derive(serde::Serialize)]
+pub struct CommandRefSection {
+    pub title: String,
+    pub desc: String,
+    pub items: Vec<CommandRefItem>,
+}
+
+/// 生成完整命令清单（结构化、脱敏），供应用内展示（替代指向 docs 的死链）。
+///
+/// 用 command_builder 以占位连接生成真实 argv，再脱敏渲染——与实际执行同一真相源。
+#[tauri::command]
+pub fn command_reference() -> Vec<CommandRefSection> {
+    use crate::core::command_builder as cb;
+    use crate::core::ipmitool::render_argv_masked;
+
+    // 占位连接（host/user/cipher 用尖括号占位，密码经脱敏渲染为 ********）
+    let conn = Connection {
+        host: "<host>".into(),
+        user: "<user>".into(),
+        password: "<password>".into(),
+        cipher: 3,
+    };
+    let m = |argv: Vec<String>| render_argv_masked(&argv);
+    let item = |label: &str, argv: Vec<String>| CommandRefItem {
+        label: label.into(),
+        command: m(argv),
+    };
+
+    vec![
+        CommandRefSection {
+            title: "通用读取（全 profile，§1.2）".into(),
+            desc: "连接测试与 FRU 读取，所有 profile 通用。".into(),
+            items: vec![
+                item("测试连接", cb::mc_info(&conn)),
+                item("列举 FRU 槽", cb::fru_print_all(&conn)),
+                item("文本读取某 FRU", cb::fru_print(&conn, 0)),
+                item("整块读出到文件", cb::fru_read(&conn, 0, "<tmpfile>")),
+                item("整块写入 FRU", cb::fru_write(&conn, 0, "<bin-file>")),
+            ],
+        },
+        CommandRefSection {
+            title: "标准字段写（openbmc / ax / huakun，§1.3）".into(),
+            desc: "fru edit field <section> <index>；section：c=机箱 b=主板 p=产品。仅能改已存在非空字段。".into(),
+            items: vec![
+                item("机箱序列号 (c,1)", cb::fru_edit_field(&conn, 0, Section::Chassis, 1, "<value>")),
+                item("主板序列号 (b,2)", cb::fru_edit_field(&conn, 0, Section::Board, 2, "<value>")),
+                item("产品序列号 (p,4)", cb::fru_edit_field(&conn, 0, Section::Product, 4, "<value>")),
+                item("产品资产标签 (p,5)", cb::fru_edit_field(&conn, 0, Section::Product, 5, "<value>")),
+            ],
+        },
+        CommandRefSection {
+            title: "华为 iBMC / OpenUBMC OEM raw（§1.4）".into(),
+            desc: "OEM raw 0x30 0x90：清事务 0x03 → 多条写字段 0x04 → 提交事务 0x06。".into(),
+            items: vec![
+                item("清事务", cb::huawei_clear_txn(&conn, 0)),
+                item("写字段（Board serial 示例）", cb::huawei_write_field(&conn, 0, Section::Board, 3, b"<data>")),
+                item("提交事务", cb::huawei_commit_txn(&conn, 0)),
+            ],
+        },
+        CommandRefSection {
+            title: "OpenBMC A+X 写保护 Hook（§1.5）".into(),
+            desc: "Pre 解锁 / Post 锁回；Post 锁回 must_run_on_failure（失败也必须执行）。".into(),
+            items: vec![
+                item("Pre 解锁", cb::raw_cmd(&conn, &["0x3a", "0x16", "0x00"])),
+                item("Pre 解锁", cb::raw_cmd(&conn, &["0x3a", "0x11", "0x03", "148"])),
+                item("Post 锁回", cb::raw_cmd(&conn, &["0x3a", "0x11", "0x05", "148"])),
+                item("Post 锁回", cb::raw_cmd(&conn, &["0x3a", "0x16", "0x01"])),
+            ],
+        },
+        CommandRefSection {
+            title: "OpenBMC HuaKun 写保护（§1.6）".into(),
+            desc: "主板(fru 0) 走 Redfish（GET 取 ETag → POST 带 If-Match）；BMC 板(fru 1) 走 GPIO raw。".into(),
+            items: vec![
+                item("BMC 板 Pre 解锁 (GPIO)", cb::raw_cmd(&conn, &["0x3a", "0x12", "<gpio>", "0x00"])),
+                item("BMC 板 Post 锁回 (GPIO)", cb::raw_cmd(&conn, &["0x3a", "0x12", "<gpio>", "0x01"])),
+                CommandRefItem {
+                    label: "主板 Pre 解锁 (Redfish)".into(),
+                    command: "POST https://<bmc>/redfish/v1/Chassis/1/Oem/.../writeRegister  (先 GET 取 ETag → If-Match)".into(),
+                },
+            ],
+        },
+    ]
 }

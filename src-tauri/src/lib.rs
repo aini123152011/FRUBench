@@ -33,6 +33,11 @@ pub fn run() {
             commands::encode_fru_bin,
             commands::parse_batch_csv,
             commands::execute_batch,
+            commands::batch_csv_template,
+            commands::command_reference,
+            commands::list_backups,
+            commands::read_backup,
+            commands::build_restore_plan,
         ])
         .run(tauri::generate_context!())
         .expect("启动 FRUBench 失败");

@@ -117,6 +117,19 @@ pub fn parse_csv(text: &str) -> Result<Vec<BatchItem>> {
     Ok(items)
 }
 
+/// 生成示例 CSV 模板文本（与 [`parse_csv`] 同一真相源：固定列 + 常用字段列 + 2 行示例）。
+///
+/// 列：host/user/password/profile/fru_id 为必填；其余 `c1`/`p4`/`p5` 形如 section+index 的
+/// 字段列对应 §1.3（c=机箱 b=主板 p=产品）；空单元格表示该机不改该字段。
+/// password 为明文（仅内存执行时取用），导入后请尽快删除该 CSV。
+pub fn csv_template() -> String {
+    // 常用字段列：Chassis Serial(c1) / Product Serial(p4) / Product Asset Tag(p5)
+    let header = "host,user,password,profile,fru_id,c1,p4,p5";
+    let row1 = "10.0.0.1,Administrator,changeMe1,openbmc-ax,0,CN-CHS-0001,PSN-0001,ASSET-0001";
+    let row2 = "10.0.0.2,Administrator,changeMe2,openbmc-ax,0,CN-CHS-0002,PSN-0002,ASSET-0002";
+    format!("{header}\n{row1}\n{row2}\n")
+}
+
 // ===== 有限并发编排 =====
 
 /// 单台执行结局（脱敏，可落库/回传）。
@@ -259,6 +272,31 @@ mod tests {
         assert_eq!(parse_field_column("p10"), Some((Section::Product, 10)));
         assert_eq!(parse_field_column("host"), None);
         assert_eq!(parse_field_column("x1"), None);
+    }
+
+    #[test]
+    fn csv_template_parses_back() {
+        // 模板必须能被 parse_csv 解析（同一真相源护栏）
+        let items = parse_csv(&csv_template()).unwrap();
+        assert_eq!(items.len(), 2, "模板含 2 行示例");
+        assert_eq!(items[0].host, "10.0.0.1");
+        assert_eq!(items[0].profile_id, "openbmc-ax");
+        // c1/p4/p5 三个字段列都有值
+        assert_eq!(items[0].edits.len(), 3);
+        assert!(items[0]
+            .edits
+            .iter()
+            .any(|e| e.section == Section::Chassis && e.index == 1));
+        assert!(items[0]
+            .edits
+            .iter()
+            .any(|e| e.section == Section::Product && e.index == 4));
+        assert!(items[0]
+            .edits
+            .iter()
+            .any(|e| e.section == Section::Product && e.index == 5));
+        // 模板含明文密码（has_password 场景）
+        assert!(!items[0].password.is_empty());
     }
 
     fn items(n: usize) -> Vec<BatchItem> {

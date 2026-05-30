@@ -2,15 +2,16 @@
 import { useEffect, useState } from "react";
 import {
   Card, Tabs, Form, Input, Button, Space, Alert, Descriptions, Typography, Divider, Table, Tag,
-  Empty, App as AntApp,
+  Empty, Checkbox, App as AntApp,
 } from "antd";
 import {
   FolderOpenOutlined, KeyOutlined, CloudDownloadOutlined, InfoCircleOutlined, ApiOutlined,
 } from "@ant-design/icons";
 import { hasCredential, deleteCredential } from "../../api";
 import { useAppStore } from "../../stores/appStore";
+import { CommandRefDrawer } from "./CommandRefDrawer";
 
-const { Paragraph, Text, Link } = Typography;
+const { Text } = Typography;
 
 /** ipmitool 路径设置（混合解析：配置路径 → sidecar → PATH）。 */
 function IpmitoolTab() {
@@ -112,19 +113,18 @@ function CredentialTab() {
 
 /** 升级检测。 */
 function UpgradeTab() {
+  const [autoCheck, setAutoCheck] = useState(false);
   return (
     <div style={{ maxWidth: 560 }}>
       <Descriptions size="small" column={1} style={{ marginBottom: 16 }}>
         <Descriptions.Item label="当前版本">v0.1.0</Descriptions.Item>
         <Descriptions.Item label="最新版本">检测后显示</Descriptions.Item>
       </Descriptions>
-      <Space direction="vertical">
+      <Space direction="vertical" size={14}>
         <Button icon={<CloudDownloadOutlined />}>检查更新</Button>
-        <Form layout="vertical" style={{ marginTop: 8 }}>
-          <Form.Item label="启动时自动检查更新">
-            <Input type="checkbox" style={{ width: 16, height: 16 }} />
-          </Form.Item>
-        </Form>
+        <Checkbox checked={autoCheck} onChange={(e) => setAutoCheck(e.target.checked)}>
+          启动时自动检查更新
+        </Checkbox>
       </Space>
     </div>
   );
@@ -132,9 +132,10 @@ function UpgradeTab() {
 
 /** 关于 / 帮助。 */
 function AboutTab() {
+  const [refOpen, setRefOpen] = useState(false);
   const profiles = [
     ["ibmc / openubmc", "OEM raw 0x30 0x90（清事务 0x03 → 写 0x04 → 提交 0x06）", "17"],
-    ["openbmc / generic", "fru edit field <section> <index>", "3"],
+    ["openbmc", "fru edit field <section> <index>", "3"],
     ["openbmc-ax", "fru edit field + IPMI raw 0x3a 解锁/锁回", "3"],
     ["openbmc-huakun", "fru edit field + Redfish/GPIO 写保护", "3"],
   ];
@@ -159,9 +160,10 @@ function AboutTab() {
         ]}
         dataSource={profiles}
       />
-      <Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12 }}>
-        完整命令清单见项目 <Link>docs/REQUIREMENTS.md</Link>。
-      </Paragraph>
+      <Space style={{ marginTop: 14 }}>
+        <Button icon={<ApiOutlined />} onClick={() => setRefOpen(true)}>查看完整命令清单</Button>
+      </Space>
+      <CommandRefDrawer open={refOpen} onClose={() => setRefOpen(false)} />
     </div>
   );
 }

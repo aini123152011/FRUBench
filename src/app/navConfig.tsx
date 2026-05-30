@@ -15,7 +15,6 @@ export interface NavEntry {
   key: string;
   label: string;
   icon: ReactNode;
-  pr?: string;
 }
 
 export interface NavGroup {
@@ -34,14 +33,14 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     group: "批量",
-    entries: [{ key: "batch", label: "批量刷写", icon: <ClusterOutlined />, pr: "PR5" }],
+    entries: [{ key: "batch", label: "批量刷写", icon: <ClusterOutlined /> }],
   },
   {
     group: "数据",
     entries: [
-      { key: "bin", label: "离线 bin 编辑", icon: <FileOutlined />, pr: "PR4" },
-      { key: "backup", label: "备份/恢复", icon: <SaveOutlined />, pr: "PR3" },
-      { key: "audit", label: "历史审计", icon: <HistoryOutlined />, pr: "PR3" },
+      { key: "bin", label: "离线 bin 编辑", icon: <FileOutlined /> },
+      { key: "backup", label: "备份/恢复", icon: <SaveOutlined /> },
+      { key: "audit", label: "历史审计", icon: <HistoryOutlined /> },
     ],
   },
   {

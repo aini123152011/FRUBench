@@ -74,6 +74,14 @@ fn with_base(conn: &Connection, sub: &[&str]) -> Vec<String> {
     args
 }
 
+/// 构造一条 raw 命令的完整 argv：`<base> raw <args...>`（用于 Hook/命令清单展示）。
+pub fn raw_cmd(conn: &Connection, raw_args: &[&str]) -> Vec<String> {
+    let mut args = base_args(conn);
+    args.push("raw".into());
+    args.extend(raw_args.iter().map(|s| s.to_string()));
+    args
+}
+
 // ===== 通用读取命令（全 profile，见 §1.2） =====
 
 /// 测试连接：`<base> mc info`。

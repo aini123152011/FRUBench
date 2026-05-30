@@ -14,3 +14,6 @@ src-tauri/gen/schemas/
 # 编辑器/系统
 .DS_Store
 Thumbs.db
+
+# Claude 本地记忆（机器本地 AI 上下文，不入库）
+.claude/projects/

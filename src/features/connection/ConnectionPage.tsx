@@ -2,16 +2,16 @@
 import { useEffect, useState } from "react";
 import {
   Row, Col, Card, Form, Input, InputNumber, Select, Button, Space, Alert,
-  Descriptions, Tag, App as AntApp, Typography, theme as antdTheme, Empty,
+  Tag, App as AntApp, Typography, theme as antdTheme, Empty,
 } from "antd";
 import {
   ApiOutlined, DesktopOutlined, UserOutlined, LockOutlined,
   ThunderboltOutlined, DownloadOutlined, HistoryOutlined, CloudServerOutlined,
   CheckCircleOutlined,
 } from "@ant-design/icons";
-import { detectIpmitool, listProfiles, saveCredential } from "../../api";
+import { listProfiles, saveCredential } from "../../api";
 import { useAppStore, type RecentConn } from "../../stores/appStore";
-import type { IpmitoolInfo, Profile } from "../../types";
+import type { Profile } from "../../types";
 
 const { Text } = Typography;
 
@@ -20,8 +20,6 @@ export function ConnectionPage() {
   const { token } = antdTheme.useToken();
   const [form] = Form.useForm();
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [ipmitool, setIpmitool] = useState<IpmitoolInfo | null>(null);
-  const [ipmitoolErr, setIpmitoolErr] = useState<string | null>(null);
   const { recent, pushRecent, setCurrent, setConnected, connected } = useAppStore();
 
   useEffect(() => {
@@ -35,7 +33,6 @@ export function ConnectionPage() {
         }
       })
       .catch(() => setProfiles([]));
-    detectIpmitool().then(setIpmitool).catch((e: unknown) => setIpmitoolErr(String(e)));
   }, [form]);
 
   const fillFrom = (r: RecentConn) => {
@@ -119,22 +116,6 @@ export function ConnectionPage() {
           {connected && (
             <Alert style={{ marginTop: 16 }} type="success" showIcon icon={<CheckCircleOutlined />} message="已连接 · Manufacturer: ACME · FW 4.21" />
           )}
-          {ipmitoolErr && !ipmitool && (
-            <Alert style={{ marginTop: 12 }} type="warning" showIcon message={ipmitoolErr} />
-          )}
-          <Descriptions size="small" column={1} style={{ marginTop: 14 }} title={<Text type="secondary" style={{ fontSize: 12 }}>本机环境</Text>}>
-            <Descriptions.Item label="ipmitool">
-              {ipmitool ? (
-                <Space size={6}>
-                  <Tag color="green" variant="filled">已找到</Tag>
-                  <span className="mono" style={{ fontSize: 12 }}>{ipmitool.path}</span>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{ipmitool.version} · {ipmitool.source}</Text>
-                </Space>
-              ) : (
-                <Text type="secondary">探测中…</Text>
-              )}
-            </Descriptions.Item>
-          </Descriptions>
         </Card>
       </Col>
 

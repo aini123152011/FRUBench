@@ -8,7 +8,7 @@ import { SettingsPage } from "./features/settings/SettingsPage";
 import { AuditPage } from "./features/audit/AuditPage";
 import { BinPage } from "./features/bin/BinPage";
 import { BatchPage } from "./features/batch/BatchPage";
-import { Placeholder } from "./features/Placeholder";
+import { BackupPage } from "./features/backup/BackupPage";
 
 export function App() {
   const [page, setPage] = useState("conn");
@@ -34,7 +34,7 @@ export function App() {
       body = <BatchPage />;
       break;
     case "backup":
-      body = <Placeholder title="备份/恢复：集中查看历史备份 bin、检索、一键回写恢复（备份永不自动删）" pr="PR3" />;
+      body = <BackupPage />;
       break;
     case "audit":
       body = <AuditPage />;

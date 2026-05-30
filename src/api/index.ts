@@ -11,8 +11,12 @@ import {
   FruImageDtoSchema,
   BatchPreviewRowSchema,
   ItemOutcomeSchema,
+  BackupFileSchema,
+  CommandRefSectionSchema,
   type AuditRecord,
+  type BackupFile,
   type BatchPreviewRow,
+  type CommandRefSection,
   type Connection,
   type FieldEditDto,
   type FruImageDto,
@@ -144,4 +148,39 @@ export async function onBatchProgress(cb: (o: ItemOutcome) => void): Promise<() 
   const { listen } = await import("@tauri-apps/api/event");
   const un = await listen<ItemOutcome>("batch://progress", (e) => cb(ItemOutcomeSchema.parse(e.payload)));
   return un;
+}
+
+// ===== 备份 / 恢复 =====
+
+/** 列举统一备份目录下的历史备份 bin（按修改时间倒序）。 */
+export async function listBackups(): Promise<BackupFile[]> {
+  return z.array(BackupFileSchema).parse(await invoke("list_backups"));
+}
+
+/** 读取一个备份文件的字节（备份目录在 fs 插件范围外，走后端读）。 */
+export async function readBackup(nameOrPath: string): Promise<Uint8Array> {
+  const out = z.array(z.number()).parse(await invoke("read_backup", { nameOrPath }));
+  return new Uint8Array(out);
+}
+
+/** 生成整块写回恢复的脱敏预演计划（fru write <fru_id> <backup>）。 */
+export async function buildRestorePlan(
+  conn: Connection,
+  fruId: number,
+  backupName: string,
+): Promise<PlanStep[]> {
+  const raw = await invoke("build_restore_plan", { conn, fruId, backupName });
+  return z.array(PlanStepSchema).parse(raw);
+}
+
+// ===== 杂项 =====
+
+/** 取批量刷写示例 CSV 模板文本（供「下载模板」）。 */
+export async function batchCsvTemplate(): Promise<string> {
+  return z.string().parse(await invoke("batch_csv_template"));
+}
+
+/** 取完整命令清单（结构化、脱敏；供应用内展示）。 */
+export async function commandReference(): Promise<CommandRefSection[]> {
+  return z.array(CommandRefSectionSchema).parse(await invoke("command_reference"));
 }

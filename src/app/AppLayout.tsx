@@ -37,14 +37,7 @@ export function AppLayout({
     children: g.entries.map((e) => ({
       key: e.key,
       icon: e.icon,
-      label: collapsed ? (
-        e.label
-      ) : (
-        <span style={{ display: "flex", justifyContent: "space-between" }}>
-          <span>{e.label}</span>
-          {e.pr && <span style={{ fontSize: 10, opacity: 0.5, fontFamily: "JetBrains Mono" }}>{e.pr}</span>}
-        </span>
-      ),
+      label: e.label,
     })),
   }));
 
