@@ -271,7 +271,13 @@ reqwest 处理自签证书/ETag 干净、包体最小、原生 OS 密钥链、IP
 > **MVP 三大能力至此全部落地**：单机实时读写闭环（PR2）、离线 bin 编辑（PR4）、批量刷写（PR5），
 > 外加凭据 + 审计（PR3）。剩 PR6 收尾（打包 + 三平台联测）。
 
-* **PR6 收尾**：三平台打包（含 sidecar 与 GPL 合规）、Linux WebKitGTK 联测、文档。
+* **PR6 收尾**【本机可做部分已完成】：正式图标（源图 + tauri icon 全套，替换 1×1 占位）；
+  tauri.conf bundle 配置完善（publisher/copyright/category/描述/全套图标）；README；
+  docs/ipmitool-sidecar-gpl.md（解析顺序/sidecar 接入/GPL 合规）；**Windows 本地 tauri build
+  验证通过（产出 MSI 6.1M + NSIS 4.4M，带正式图标）**。
+  * **待目标平台/真机**（本机无法完成）：macOS/Linux 实际打包（需对应 OS 或 CI 矩阵）；真机 BMC +
+    ipmitool 端到端联调（读/写/校验/Hook 锁回/批量逐机）；Linux WebKitGTK 跨发行版联测；
+    若打包 sidecar：各平台 ipmitool 二进制随附 + GPL 源码义务。
 
 ## Research References
 
