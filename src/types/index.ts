@@ -108,6 +108,26 @@ export const FruImageDtoSchema = z.object({
 export type FieldDto = z.infer<typeof FieldDtoSchema>;
 export type FruImageDto = z.infer<typeof FruImageDtoSchema>;
 
+/** 批量刷写：CSV 脱敏预览行（对应后端 BatchPreviewRow，不含密码）。 */
+export const BatchPreviewRowSchema = z.object({
+  host: z.string(),
+  user: z.string(),
+  profile_id: z.string(),
+  fru_id: z.number(),
+  edit_count: z.number(),
+  has_password: z.boolean(),
+});
+export type BatchPreviewRow = z.infer<typeof BatchPreviewRowSchema>;
+
+/** 批量逐机结局（对应后端 ItemOutcome，已脱敏）。 */
+export const ItemOutcomeSchema = z.object({
+  index: z.number(),
+  host: z.string(),
+  result: z.string(),
+  detail: z.string().nullable(),
+});
+export type ItemOutcome = z.infer<typeof ItemOutcomeSchema>;
+
 /** 一条写操作审计记录（对应后端 AuditRecord）。 */
 export const AuditRecordSchema = z.object({
   id: z.number(),

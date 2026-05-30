@@ -7,6 +7,7 @@ import { ProfilePage } from "./features/profile/ProfilePage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { AuditPage } from "./features/audit/AuditPage";
 import { BinPage } from "./features/bin/BinPage";
+import { BatchPage } from "./features/batch/BatchPage";
 import { Placeholder } from "./features/Placeholder";
 
 export function App() {
@@ -30,7 +31,7 @@ export function App() {
       body = <BinPage />;
       break;
     case "batch":
-      body = <Placeholder title="批量刷写：CSV/模板→任务队列→逐机备份/写/校验→失败重试" pr="PR5" />;
+      body = <BatchPage />;
       break;
     case "backup":
       body = <Placeholder title="备份/恢复：集中查看历史备份 bin、检索、一键回写恢复（备份永不自动删）" pr="PR3" />;

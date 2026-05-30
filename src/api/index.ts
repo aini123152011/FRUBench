@@ -9,11 +9,15 @@ import {
   AuditRecordSchema,
   SafeWriteResultSchema,
   FruImageDtoSchema,
+  BatchPreviewRowSchema,
+  ItemOutcomeSchema,
   type AuditRecord,
+  type BatchPreviewRow,
   type Connection,
   type FieldEditDto,
   type FruImageDto,
   type IpmitoolInfo,
+  type ItemOutcome,
   type PlanStep,
   type Profile,
   type SafeWriteResult,
@@ -121,4 +125,23 @@ export async function decodeFruBin(bytes: number[] | Uint8Array): Promise<FruIma
 export async function encodeFruBin(image: FruImageDto): Promise<Uint8Array> {
   const out = z.array(z.number()).parse(await invoke("encode_fru_bin", { image }));
   return new Uint8Array(out);
+}
+
+// ===== 批量刷写 =====
+
+/** 解析批量 CSV，返回脱敏预览（不含密码）。 */
+export async function parseBatchCsv(text: string): Promise<BatchPreviewRow[]> {
+  return z.array(BatchPreviewRowSchema).parse(await invoke("parse_batch_csv", { text }));
+}
+
+/** 执行批量刷写（有限并发），返回逐机结局；进度经 batch://progress 事件推送。 */
+export async function executeBatch(csvText: string, concurrency: number): Promise<ItemOutcome[]> {
+  return z.array(ItemOutcomeSchema).parse(await invoke("execute_batch", { csvText, concurrency }));
+}
+
+/** 监听批量进度事件（每台完成回调脱敏 ItemOutcome）。返回取消订阅函数。 */
+export async function onBatchProgress(cb: (o: ItemOutcome) => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  const un = await listen<ItemOutcome>("batch://progress", (e) => cb(ItemOutcomeSchema.parse(e.payload)));
+  return un;
 }
