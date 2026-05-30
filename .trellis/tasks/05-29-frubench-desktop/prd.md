@@ -15,7 +15,7 @@
 
 * **底层执行**：调用 `ipmitool -H <host> -I lanplus -C <cipher> -U <user> -P <password>`，
   要求**结构化传参，不拼 shell 字符串**。
-* **支持的 Profile**（6 种）：huawei-ibmc、openubmc、openbmc、openbmc-ax、
+* **支持的 Profile**（6 种）：ibmc、openubmc、openbmc、openbmc-ax、
   openbmc-huakun、generic。每个 profile 有不同的字段写命令、整块写、Hook/解锁流程、默认
   cipher。
 * **三种字段写方式**：

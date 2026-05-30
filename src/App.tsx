@@ -1,58 +1,49 @@
-import { useEffect, useState } from "react";
-import { detectIpmitool, listProfiles } from "./api";
-import type { IpmitoolInfo, Profile } from "./types";
+/** FRUBench 应用根：路由调度（简单状态路由，无需 react-router）。 */
+import { useState } from "react";
+import { AppLayout } from "./app/AppLayout";
+import { ConnectionPage } from "./features/connection/ConnectionPage";
+import { FruPage } from "./features/fru/FruPage";
+import { ProfilePage } from "./features/profile/ProfilePage";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import { Placeholder } from "./features/Placeholder";
 
-/**
- * PR1 最小占位页面：探测 ipmitool 并列出 profile，验证前后端 IPC 通路。
- * 完整界面（连接面板、字段编辑、命令预演、批量队列）将在后续 PR 经 /frontend-design 设计后实现。
- */
 export function App() {
-  const [ipmitool, setIpmitool] = useState<IpmitoolInfo | null>(null);
-  const [ipmitoolError, setIpmitoolError] = useState<string | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [page, setPage] = useState("conn");
 
-  useEffect(() => {
-    // 探测 ipmitool；缺失时展示后端返回的中文提示
-    detectIpmitool()
-      .then(setIpmitool)
-      .catch((e: unknown) => setIpmitoolError(String(e)));
-
-    // 加载 profile 列表
-    listProfiles()
-      .then(setProfiles)
-      .catch(() => setProfiles([]));
-  }, []);
+  let body;
+  switch (page) {
+    case "conn":
+      body = <ConnectionPage />;
+      break;
+    case "fru":
+      body = <FruPage />;
+      break;
+    case "profile":
+      body = <ProfilePage />;
+      break;
+    case "settings":
+      body = <SettingsPage />;
+      break;
+    case "bin":
+      body = <Placeholder title="离线 bin 编辑：导入→解析→编辑→重建（修正 checksum）→导出/整块写回" pr="PR4" />;
+      break;
+    case "batch":
+      body = <Placeholder title="批量刷写：CSV/模板→任务队列→逐机备份/写/校验→失败重试" pr="PR5" />;
+      break;
+    case "backup":
+      body = <Placeholder title="备份/恢复：集中查看历史备份 bin、检索、一键回写恢复（备份永不自动删）" pr="PR3" />;
+      break;
+    case "audit":
+      body = <Placeholder title="历史审计：每次写操作的主机/profile/字段/时间/结果/备份路径" pr="PR3" />;
+      break;
+    default:
+      body = <ConnectionPage />;
+  }
 
   return (
-    <main style={{ fontFamily: "sans-serif", padding: "1.5rem", lineHeight: 1.6 }}>
-      <h1>FRUBench</h1>
-      <p>桌面端 FRU 操作工具（PR1 脚手架）</p>
-
-      <section>
-        <h2>ipmitool 探测</h2>
-        {ipmitool ? (
-          <ul>
-            <li>路径：{ipmitool.path}</li>
-            <li>来源：{ipmitool.source}</li>
-            <li>版本：{ipmitool.version}</li>
-          </ul>
-        ) : ipmitoolError ? (
-          <p style={{ color: "#c0392b" }}>{ipmitoolError}</p>
-        ) : (
-          <p>探测中…</p>
-        )}
-      </section>
-
-      <section>
-        <h2>可选 BMC Profile</h2>
-        <ul>
-          {profiles.map((p) => (
-            <li key={p.id}>
-              {p.display_name}（{p.id}）—— 默认 cipher {p.default_cipher}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+    <AppLayout page={page} onNavigate={setPage}>
+      {body}
+    </AppLayout>
   );
 }
+

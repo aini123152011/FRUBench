@@ -20,7 +20,7 @@ ipmitool -H <host> -I lanplus -C <cipher> -U <user> -P <password>
 
 | Profile | 字段写入 | 整块写入 | Hook/接口 | 默认 Cipher |
 |---|---|---|---|---|
-| huawei-ibmc | OEM raw `0x30 0x90` | `fru write` | OEM commit `0x06` | 17 |
+| ibmc | OEM raw `0x30 0x90` | `fru write` | OEM commit `0x06` | 17 |
 | openubmc | OEM raw `0x30 0x90` | `fru write` | OEM commit `0x06` | 17 |
 | openbmc | `fru edit field` | `fru write` | 无 | 3 |
 | openbmc-ax | `fru edit field` | `fru write` | IPMI raw 解锁/锁回 | 3 |
@@ -73,7 +73,7 @@ section：`c`=Chassis、`b`=Board、`p`=Product
 
 ### 1.4 华为 iBMC/OpenUBMC OEM raw 字段写
 
-适用：`huawei-ibmc`、`openubmc`
+适用：`ibmc`、`openubmc`
 
 | 功能 | 命令 |
 |---|---|

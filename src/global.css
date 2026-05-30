@@ -1,0 +1,55 @@
+/* FRUBench 全局样式 —— C「暖纸档案」补充质感（antd 主题之外的细节）。 */
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Newsreader:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap");
+
+html, body, #root { height: 100%; margin: 0; }
+body { overflow: hidden; }
+
+.mono { font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; }
+.serif-title { font-family: "Fraunces", serif; font-weight: 600; }
+
+/* 三段桌面外壳 */
+.shell { height: 100vh; display: flex; flex-direction: column; }
+.appbar {
+  height: 46px; flex: none; display: flex; align-items: center; gap: 12px;
+  padding: 0 14px 0 20px; color: #eef3ec; user-select: none;
+}
+.appbar .mark { font-family: "Fraunces", serif; font-weight: 700; font-size: 20px; }
+.appbar .nm { font-family: "Fraunces", serif; font-weight: 600; font-size: 17px; letter-spacing: .02em; }
+.body { flex: 1; display: flex; min-height: 0; }
+.content-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.content-head {
+  height: 54px; flex: none; display: flex; align-items: baseline; gap: 12px; padding: 0 24px;
+}
+.content-head .t { font-family: "Fraunces", serif; font-weight: 600; font-size: 22px; }
+.content-scroll { flex: 1; overflow: auto; padding: 20px 24px; }
+.statusbar {
+  height: 26px; flex: none; display: flex; align-items: center; gap: 0;
+  padding: 0 16px; font-family: "JetBrains Mono", monospace; font-size: 11px;
+}
+.statusbar .seg { padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
+.statusbar .seg:first-child { padding-left: 0; }
+
+/* 卡片纸张柔阴影 */
+.paper-card { box-shadow: 0 2px 10px rgba(120, 100, 60, .07); }
+
+/* FRU 字段高亮 */
+.fru-dirty .ant-input { border-color: #a9772a !important; background: #f5ecd9 !important; }
+.fru-empty .ant-input { background: #f0ebe0 !important; }
+[data-theme="dark"] .fru-dirty .ant-input { background: #2b2611 !important; border-color: #d4a24a !important; }
+[data-theme="dark"] .fru-empty .ant-input { background: #1c1813 !important; }
+
+/* 命令块（深底，密码红脱敏） */
+.cmd-block {
+  font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.7;
+  background: #33302a; color: #e8e0d0; border-radius: 7px; padding: 9px 11px;
+  white-space: pre-wrap; word-break: break-all;
+}
+.cmd-block .pw { color: #e8927f; font-weight: 600; }
+.cmd-block .fl { color: #8a8270; }
+.cmd-block .sb { color: #d9b15e; }
+
+/* 最近连接项 */
+.recent-item { cursor: pointer; border-radius: 8px; transition: background .12s; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(120,100,60,.3); border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
