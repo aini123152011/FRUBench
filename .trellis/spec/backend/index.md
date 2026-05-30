@@ -14,6 +14,7 @@
 |------|------|
 | [目录结构](./directory-structure.md) | Tauri/Rust 模块布局，分层依赖（commands/core/infra） |
 | [Profile/Hook/SafeWrite 契约](./profile-and-hooks.md) | **profile 模型、Hook(fru_id/Redfish ETag)、SafeWrite 闭环、IPC 清单** |
+| [FRU 二进制编解码](./fru-binary.md) | **离线 bin：FruImage 模型、checksum/对齐/哨兵不变量、decode/encode IPC** |
 | [错误处理](./error-handling.md) | `FruError` 模型、`?` 传播、**SafeWrite 保证锁回** |
 | [日志规范](./logging-guidelines.md) | tracing、级别、**密码脱敏红线**、审计字段 |
 | [数据库规范](./database-guidelines.md) | SQLite/sqlx、审计表、批量任务、事务 |

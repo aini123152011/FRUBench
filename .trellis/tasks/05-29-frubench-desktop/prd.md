@@ -247,9 +247,15 @@ reqwest 处理自签证书/ETag 干净、包体最小、原生 OS 密钥链、IP
   * 顺带收掉 PR2 遗留：execute 已接真实 IPC（前端不再模拟）。45 单测；前后端检查全绿。
   * **留待**：真机写入成功路径联调（本机无 ipmitool/BMC）；字节级读回校验；ts 严格日历；
     备份/恢复页仍占位（备份文件已由 SafeWrite 产出，集中管理 UI 待做）。
-* **PR4 离线 bin**：先 `/frontend-design` 设计 bin 导入/编辑/导出界面；再实现 FRU 二进制编解码
-  （Common Header/Chassis/Board/Product + checksum）；导入→解析→复用字段表单编辑→重建 bin→
-  导出/整块写回。
+* **PR4 离线 bin**【已完成】（PR4a 后端 + PR4b 前端）：
+  * 后端 core/fru_binary：IPMI FRU 二进制编解码（Common Header + 三区 + Internal Use/MultiRecord
+    不透明保留）；checksum/8字节对齐/0xC1 哨兵/type-length；按 (section,index) get/set；核心往返
+    不变量 decode(encode(x))==x。IPC decode_fru_bin / encode_fru_bin（DTO 桥接）。
+  * 前端 features/bin：tauri-plugin-dialog/fs 选文件/读写；导入→解析三区字段→编辑（复用 dirty/
+    原值对比）→导出（重算 checksum）。
+  * 56 单测（其中 11 个 fru_binary）；前后端检查全绿。
+  * **留待**：整块写回 BMC（走 SafeWrite fru write 路径，需已连接 + 真机）；dialog/fs 真实文件
+    读写待 tauri dev 验；6-bit/BCD 字段仅解码不写出（写出统一 ASCII，符合工具惯例）。
 * **PR5 批量刷写**：先 `/frontend-design` 设计 CSV 导入/批量队列/逐机状态界面；再实现 CSV/模板
   导入；任务队列调度（顺序/有限并发）；逐机备份/写/校验；逐机结果落 DB；失败重试。
 * **PR6 收尾**：三平台打包（含 sidecar 与 GPL 合规）、Linux WebKitGTK 联测、文档。
