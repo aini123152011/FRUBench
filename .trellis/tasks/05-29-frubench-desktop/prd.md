@@ -144,7 +144,10 @@
   * React/TS 侧承担 frontend：连接面板、FRU 字段表单、命令预演确认、批量队列与状态视图。
     前端框架确定为 **React + TypeScript**（已确认）。
     * 前端 UI/UX 设计走 **`/frontend-design` 技能**（已确认）——在实现前端界面前先用该技能产出
-      设计，再据此落地组件。
+      设计，再据此落地组件。**设计方向已选定：C「暖纸档案」**（墨绿 `#3f6b50` + 暖米白纸张 +
+      Fraunces 衬线标题 + JetBrains Mono 等宽 + 封蜡红危险）。原型见
+      `docs/design/C-warm-archive.html`，落地说明见 `docs/design/README-选定方向C.md`；
+      落地时映射到 Ant Design ConfigProvider theme token + 自定义 CSS，亮/暗可切换。
   * 本地持久化（审计日志 + 批量任务队列）用 **SQLite**（Rust 侧 sqlx/SeaORM）（已确认）。
   * **代码注释与文档一律用中文**（已确认）——Rust 与 TS 的注释、提交说明、面向开发者的文档均用
     中文。注：仓库现有 spec 脚手架声明文档用英文，本任务以用户要求的中文为准，spec bootstrap 时
@@ -163,6 +166,28 @@
 * **SafeWrite 原语**：备份(`fru read`→保留时间戳 bin) → 预演确认(脱敏) → pre-hook 解锁 →
   写入 → 读回校验(字段 `fru print` + 字节 `fru read`) → post-hook 锁回(数据驱动、
   `must_run_on_failure` 走 Rust `Drop`/`scopeguard` 保证执行)。备份永不自动删除；备份失败则中止。
+* **前端 UI 方案（已确认）**：用 **Ant Design** 组件库 + 桌面规范布局（`Layout.Sider` 折叠侧栏 +
+  `Menu` 导航 + 内容区），风格克制规整、信息密度高，**按功能类型分页**。危险操作用 antd 既有语义
+  （`danger` 按钮 + `Modal.confirm` + `Alert type=error`），不自造花哨特效。文案中文。
+  * **侧栏页面（信息架构，7 页）**：
+    1. **连接管理** —— 两列布局：左列连接表单（host/user/password/cipher/FRU ID + 手动选
+       profile + 测试连接 `mc info`），右列**最近连接**（最新 5–10 条，点击回填）。ipmitool 探测
+       状态在此页或顶栏显示。当前连接为跨页全局态（Zustand），供 FRU 读写/批量复用；密码不进
+       前端 store。
+    2. **FRU 读写** —— 单机核心闭环：顶部**槽位下拉**（`fru print` 列出 fru_id）→ 读取 →
+       三区（机箱/主板/产品）以**两列卡片**展示、**所有字段都显示（含空值/未写入字段）**、输入框
+       直接可编（dirty 派生标识）→ 命令预演确认 → 写入 → 结果（成功/读回不一致/锁回失败三态）。
+       依赖已选连接。
+       * 空字段写入限制：标准 `fru edit field` 只能改已存在非空字段；空字段需整块写或华为 OEM
+         raw。UI 显示空字段但标注其写入方式约束，避免误导。
+    3. **Profile 管理** —— 增删/编辑自定义 profile，配置其 Hook（解锁/锁回写保护）。**内置 6 个
+       profile 只读**，可克隆为自定义后编辑；用户只能改/删自建的。Hook 编辑器按接口类型切换表单：
+       **IPMI raw**（raw 字节序列）/ **Redfish**（URL/方法/头/ETag-If-Match/自签证书开关）；每个
+       Hook 带 phase（pre/post）与 `must_run_on_failure` 标志。
+    4. **离线 bin 编辑**（PR4）　5. **批量刷写**（PR5）　6. **历史审计**（PR3）　7. **设置**
+       （ipmitool 路径 / 凭据 / **升级检测** / 全局选项；PR3 起逐步充实）。
+  * **PR2 实现「连接管理」「FRU 读写」「Profile 管理」三页**（含 IPMI + Redfish 两种 Hook），
+    其余页留占位路由。
 
 ## Decision (ADR-lite)
 
@@ -182,13 +207,26 @@ reqwest 处理自签证书/ETag 干净、包体最小、原生 OS 密钥链、IP
 > 约定：所有代码注释/提交说明/开发者文档用**中文**；每个含前端界面的 PR 在编码前先用
 > **`/frontend-design`** 产出该界面的设计稿，再据此实现组件。
 
-* **PR1 脚手架**：Tauri 2.x + React/TS 工程骨架；Rust ipmitool 执行器（argv 数组 + `-E` env，
-  禁 shell）；`ipmitool -V` 探测 + 混合路径解析；profile 数据模型（命令集/Hook/cipher 声明）；
-  单测覆盖命令构造与 profile 选择。
-* **PR2 SafeWrite 闭环**：先 `/frontend-design` 设计连接面板/FRU 字段表单/命令预演确认界面；
-  再实现连接(`mc info`)/读取/字段表单/命令预演(脱敏)/时间戳备份/写入/字段+字节读回校验/
-  数据驱动写保护 Hook（`Drop`/scopeguard 保证锁回）；6 个 profile 全覆盖；读回不一致与锁回
-  失败的安全行为。
+* **PR1 脚手架**：Tauri 2.x + React/TS 工程骨架；Rust ipmitool 执行器（argv 数组 + `-P` 传密码，
+  禁 shell；密码按 argv 位置脱敏）；`ipmitool -V` 探测 + 混合路径解析；profile 数据模型
+  （命令集/Hook/cipher 声明）；单测覆盖命令构造与 profile 选择。【已完成】
+* **PR2 SafeWrite 闭环 + Profile 管理**（体量较大）：
+  * 前端：Ant Design `Layout.Sider` 侧栏导航骨架（7 页，PR2 实现连接管理/FRU 读写/Profile 管理
+    三页，其余占位）。
+    - 连接管理：两列（连接表单 + 最近连接）。
+    - FRU 读写：槽位下拉 + 三区两列卡片 + 全字段（含空值）可编 + dirty 派生 + 命令预演 + 三态结果。
+    - Profile 管理：列表（内置只读 + 自定义）+ 克隆/新建/编辑/删除 + Hook 编辑器
+      （IPMI raw / Redfish 两种表单切换，phase + must_run_on_failure）。
+  * 后端：
+    - profile 从硬编码改为**可持久化模型**（内置只读种子 + 用户自定义存本地，PR2 可先存 JSON/配置，
+      PR3 与 SQLite 统一）。Hook 模型支持 IPMI raw 与 Redfish 两种 step。
+    - SafeWrite 闭环：连接(`mc info`)/读取/`fru print` 解析/字段写（标准 + 华为 OEM raw）/时间戳
+      备份/写入/字段+字节读回校验/数据驱动写保护 Hook（`Drop`/scopeguard 保证锁回）。
+    - Redfish hook（reqwest）：GET 取 ETag → POST 带 If-Match，自签证书开关；用于 huakun 主板解锁/
+      锁回，不读写 FRU 数据。
+    - 6 个 profile 全覆盖；读回不一致与锁回失败的安全行为。
+  * 单测：命令构造（含 Redfish 请求构造）、profile 持久化与内置只读保护、Hook 顺序与
+    must_run_on_failure、读回校验、脱敏。
 * **PR3 凭据 + 审计**：OS 密钥链集成（Win Cred Mgr / macOS Keychain / Linux Secret Service）；
   SQLite 审计日志（主机/profile/字段/时间/结果/备份路径）。
 * **PR4 离线 bin**：先 `/frontend-design` 设计 bin 导入/编辑/导出界面；再实现 FRU 二进制编解码

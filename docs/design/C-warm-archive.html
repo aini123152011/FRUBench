@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FRUBench · 方向C 暖纸档案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Newsreader:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+:root{
+  --bg:#ece5d8; --paper:#faf6ee; --paper2:#fffdf8; --ink:#33302a; --ink2:#6f6657; --ink3:#a89c87;
+  --line:#ddd3c0; --line2:#cdc1a8;
+  --green:#3f6b50;        /* 墨绿 */
+  --green2:#5a8a6c; --tan:#b08a4f;
+  --danger:#a83a2c; --danger-bg:#f6e6e1; --seal:#9c3424;  /* 封蜡红 */
+  --warn:#a9772a; --warn-bg:#f5ecd9; --ok:#3f6b50; --ok-bg:#e6efe6; --violet:#6a5a8c;
+  --serif:"Fraunces",serif; --read:"Newsreader",serif; --mono:"JetBrains Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{font-family:var(--read);font-size:14px;color:var(--ink);background:var(--bg);overflow:hidden;}
+.mono{font-family:var(--mono);}
+.serif{font-family:var(--serif);}
+button{font-family:var(--read);cursor:pointer;}
+
+.shell{height:100vh;display:flex;flex-direction:column;}
+.appbar{height:46px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px 0 20px;background:var(--green);color:#eef3ec;}
+.appbar .mark{font-family:var(--serif);font-weight:700;font-size:20px;color:#f3ead4;}
+.appbar .nm{font-family:var(--serif);font-weight:600;font-size:17px;letter-spacing:.02em;color:#fbf7ec;}
+.appbar .ver{font-family:var(--mono);font-size:10px;color:#a9c2af;}
+.appbar .sp{flex:1;}
+.appbar .tool{width:28px;height:28px;border:1px solid rgba(255,255,255,.18);background:transparent;color:#cfe0d2;border-radius:6px;display:grid;place-items:center;}
+.appbar .tool:hover{background:rgba(255,255,255,.1);color:#fff;}
+
+.body{flex:1;display:flex;min-height:0;}
+.side{width:216px;flex:none;background:var(--paper);border-right:1px solid var(--line);display:flex;flex-direction:column;padding-top:8px;}
+.nav{display:flex;align-items:center;gap:11px;height:38px;margin:2px 10px;padding:0 12px;border-radius:9px;cursor:pointer;color:var(--ink2);font-size:14px;}
+.nav .ic{font-size:15px;width:18px;text-align:center;opacity:.75;}
+.nav:hover{background:rgba(63,107,80,.06);color:var(--ink);}
+.nav.on{background:var(--green);color:#fbf7ec;box-shadow:0 2px 8px rgba(63,107,80,.25);}
+.nav.on .ic{opacity:1;}
+.nav .pr{margin-left:auto;font-family:var(--mono);font-size:9px;opacity:.6;}
+.side .grp{font-family:var(--serif);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);padding:14px 20px 6px;}
+.side .foot{margin-top:auto;padding:12px 20px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--ink3);}
+
+.main{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--bg);}
+.head{height:54px;flex:none;display:flex;align-items:baseline;gap:12px;padding:0 24px;border-bottom:1px solid var(--line);background:var(--paper);}
+.head .t{font-family:var(--serif);font-weight:600;font-size:22px;}
+.head .sub{font-family:var(--mono);font-size:11px;color:var(--ink3);}
+.scroll{flex:1;overflow:auto;padding:20px 24px;}
+.status{height:26px;flex:none;display:flex;align-items:center;padding:0 16px;background:var(--paper);border-top:1px solid var(--line);font-family:var(--mono);font-size:11px;color:var(--ink3);}
+.status .s{padding:0 12px;border-right:1px solid var(--line);display:flex;align-items:center;gap:6px;}
+.status .s:first-child{padding-left:0;}
+.status .sp{flex:1;}
+.status .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);}
+
+.panel{background:var(--paper2);border:1px solid var(--line);border-radius:11px;margin-bottom:18px;box-shadow:0 2px 10px rgba(120,100,60,.06);}
+.panel>h3{font-family:var(--serif);font-weight:600;font-size:15px;padding:13px 17px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px;color:var(--ink);}
+.panel>h3 .ic{color:var(--green);}
+.panel .pad{padding:17px;}
+
+label.fl{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px;}
+.inp{width:100%;background:var(--paper);border:1px solid var(--line2);border-radius:8px;padding:9px 11px;font-family:var(--mono);font-size:13px;color:var(--ink);outline:none;}
+.inp:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(63,107,80,.12);background:#fff;}
+.inp:disabled{color:var(--ink3);background:#f0ebe0;}
+.btn{border:1px solid var(--line2);background:var(--paper);color:var(--ink);padding:9px 15px;border-radius:8px;font-size:13px;display:inline-flex;align-items:center;gap:7px;}
+.btn:hover{border-color:var(--green);color:var(--green);}
+.btn.pri{background:var(--green);border-color:var(--green);color:#fbf7ec;}
+.btn.pri:hover{background:#355c45;}
+.btn.danger{background:var(--seal);border-color:var(--seal);color:#fbeee9;font-weight:600;}
+.btn.danger:hover{background:#85291b;}
+.tag{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10px;padding:2px 8px;border-radius:5px;border:1px solid var(--line2);color:var(--ink2);}
+.tag.gr{border-color:var(--green2);color:var(--green);background:var(--ok-bg);}
+.tag.warn{border-color:var(--warn);color:var(--warn);background:var(--warn-bg);}
+.tag.dgr{border-color:var(--danger);color:var(--danger);background:var(--danger-bg);}
+.tag.vio{border-color:var(--violet);color:var(--violet);background:#efeaf4;}
+
+.cols{display:grid;grid-template-columns:1fr 330px;gap:18px;align-items:start;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px;}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:13px;}
+.callout{font-family:var(--read);font-size:12px;color:var(--ink2);line-height:1.55;margin-top:6px;}
+.recent{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer;}
+.recent:hover{background:#f4eee2;}
+.recent .sq{width:32px;height:32px;border:1px solid var(--line2);border-radius:8px;display:grid;place-items:center;color:var(--green);background:var(--ok-bg);}
+.recent .h{font-family:var(--mono);font-size:13px;font-weight:500;}
+.recent .m{font-size:12px;color:var(--ink3);}
+.recent .at{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--ink3);}
+
+.toolbar{display:flex;align-items:center;gap:13px;padding:12px 16px;background:var(--paper2);border:1px solid var(--line);border-radius:11px;margin-bottom:16px;box-shadow:0 2px 10px rgba(120,100,60,.06);}
+.fru-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;}
+.fcell .lab{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px;}
+.fcell .ix{color:var(--green2);}
+.fcell.dirty .inp{border-color:var(--warn);background:var(--warn-bg);}
+.fcell.empty .inp{background:#f0ebe0;color:var(--ink3);}
+.fcell .old{font-family:var(--mono);font-size:10px;color:var(--ink3);margin-top:4px;}
+.fcell .old s{color:var(--danger);}
+.area-h{display:flex;align-items:center;gap:11px;}
+.area-h .badge{width:26px;height:26px;border-radius:7px;background:var(--green);color:#fbf7ec;display:grid;place-items:center;font-family:var(--serif);font-weight:700;}
+
+.mask{position:fixed;inset:0;background:rgba(51,48,42,.45);display:none;z-index:50;padding:32px;backdrop-filter:blur(2px);}
+.mask.on{display:flex;}
+.mask.center{justify-content:center;align-items:center;}
+.mask.right{justify-content:flex-end;}
+.modal{width:min(760px,100%);max-height:84vh;background:var(--paper2);border:1px solid var(--line2);border-radius:13px;display:flex;flex-direction:column;box-shadow:0 30px 70px rgba(51,48,42,.35);margin:auto;}
+.modal>header{padding:15px 19px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:11px;}
+.modal>header .g{width:30px;height:30px;border-radius:8px;background:var(--warn-bg);border:1px solid var(--warn);color:var(--warn);display:grid;place-items:center;}
+.modal>header h3{font-family:var(--serif);font-weight:600;font-size:17px;}
+.modal>header .meta{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink3);}
+.steps{padding:6px 0;overflow:auto;}
+.step{display:grid;grid-template-columns:50px 1fr;border-bottom:1px solid var(--line);}
+.step .n{text-align:center;padding:13px 0;font-family:var(--serif);font-size:14px;color:var(--green);border-right:1px solid var(--line);}
+.step .bd{padding:12px 15px;}
+.step .bd .d{font-size:13px;color:var(--ink2);margin-bottom:7px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.step .bd .d b{font-family:var(--serif);font-weight:600;color:var(--ink);}
+.cmd{font-family:var(--mono);font-size:12px;background:#33302a;color:#e8e0d0;border-radius:7px;padding:9px 11px;white-space:pre-wrap;word-break:break-all;line-height:1.7;}
+.cmd .pw{color:#e8927f;font-weight:600;}
+.cmd .fl{color:#8a8270;}
+.cmd .sb{color:#d9b15e;}
+.modal>footer{padding:13px 19px;border-top:1px solid var(--line);display:flex;align-items:center;gap:12px;}
+.modal>footer .note{flex:1;font-family:var(--read);font-size:12px;color:var(--ink2);}
+
+.banner{border:1px solid;border-radius:10px;padding:14px 16px;margin-bottom:16px;display:flex;gap:13px;}
+.banner .g{font-size:19px;flex:none;}
+.banner h4{font-family:var(--serif);font-weight:600;font-size:15px;margin-bottom:5px;}
+.banner p{font-size:13px;color:var(--ink2);line-height:1.55;}
+.banner.ok{border-color:var(--green2);background:var(--ok-bg);} .banner.ok .g,.banner.ok h4{color:var(--green);}
+.banner.dgr{border-color:var(--danger);background:var(--danger-bg);} .banner.dgr .g,.banner.dgr h4{color:var(--danger);}
+.banner.lock{border:2px solid var(--seal);background:var(--danger-bg);box-shadow:0 4px 18px rgba(156,52,36,.18);}
+.banner.lock .g,.banner.lock h4{color:var(--seal);}
+.diff{font-family:var(--mono);font-size:11px;background:var(--paper);border:1px solid var(--line2);border-radius:6px;padding:8px 11px;margin-top:8px;}
+.diff .w{color:var(--green);} .diff .gg{color:var(--danger);}
+.relock{display:flex;gap:9px;align-items:center;margin-top:10px;background:#33302a;border-radius:7px;padding:8px 10px;}
+.relock code{flex:1;font-family:var(--mono);font-size:11px;color:#e8e0d0;overflow:auto;white-space:pre;}
+.relock .cp{border:1px solid var(--seal);background:rgba(156,52,36,.14);color:#e8927f;padding:5px 10px;border-radius:5px;font-family:var(--mono);font-size:10px;}
+
+table.tbl{width:100%;border-collapse:collapse;font-size:13px;}
+table.tbl th{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);text-align:left;padding:10px 13px;border-bottom:1px solid var(--line2);}
+table.tbl td{padding:10px 13px;border-bottom:1px solid var(--line);}
+table.tbl tr:hover td{background:#f4eee2;}
+.iconbtn{border:1px solid var(--line2);background:var(--paper);color:var(--ink2);width:28px;height:28px;border-radius:7px;display:inline-grid;place-items:center;}
+.iconbtn:hover{border-color:var(--green);color:var(--green);}
+.iconbtn:disabled{opacity:.32;cursor:not-allowed;}
+.iconbtn.dgr:hover{border-color:var(--danger);color:var(--danger);}
+
+.drawer{width:min(620px,100%);height:100%;background:var(--paper);border-left:1px solid var(--line2);display:flex;flex-direction:column;box-shadow:-24px 0 60px rgba(51,48,42,.3);}
+.drawer>header{padding:15px 19px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:11px;}
+.drawer>header h3{font-family:var(--serif);font-weight:600;font-size:16px;}
+.drawer>header .ac{margin-left:auto;display:flex;gap:8px;}
+.drawer .inner{flex:1;overflow:auto;padding:18px;}
+.hook{border:1px solid var(--line);border-radius:10px;margin-bottom:12px;background:var(--paper2);}
+.hook>header{display:flex;align-items:center;gap:9px;padding:10px 13px;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;}
+.seg button{border:none;background:transparent;padding:5px 12px;font-size:12px;color:var(--ink2);}
+.seg button.on{background:var(--green);color:#fbf7ec;}
+.hook .pad{padding:13px;}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);}
+.sw .t{width:32px;height:18px;border-radius:10px;background:var(--line2);position:relative;transition:.15s;}
+.sw .t.on{background:var(--seal);}
+.sw .t::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.15s;}
+.sw .t.on::after{left:16px;}
+.divz{font-family:var(--serif);font-weight:600;font-size:14px;color:var(--ink);margin:18px 0 5px;border-top:1px solid var(--line);padding-top:15px;}
+</style>
+</head>
+<body>
+<div class="shell" id="app"></div>
+<script>
+const PROFILES=[["huawei-ibmc","华为 iBMC","OEM raw 0x30 0x90",17,1,1],["openubmc","OpenUBMC","OEM raw 0x30 0x90",17,1,1],["openbmc","OpenBMC","fru edit field",3,1,0],["openbmc-ax","OpenBMC A+X","fru edit field",3,1,4],["openbmc-huakun","OpenBMC HuaKun","fru edit field",3,1,2],["generic","通用 (generic)","fru edit field",3,1,0],["my-ax-prod","产线-AX-定制","fru edit field",3,0,5]];
+const RECENT=[["10.20.30.40","Administrator","OpenBMC A+X",3,"2 分钟前"],["10.20.30.41","Administrator","OpenBMC A+X",3,"1 小时前"],["192.168.1.12","root","华为 iBMC",17,"今天 09:14"],["10.0.5.7","admin","通用 (generic)",3,"昨天"],["172.16.8.20","Administrator","OpenBMC HuaKun",3,"昨天"]];
+const AREAS={chassis:["机箱 Chassis","C",[["Chassis Part Number","c",0,"R2208-CHS","R2208-CHS",0],["Chassis Serial","c",1,"CN-CHS-0001","CN-CHS-0042",0]]],board:["主板 Board","B",[["Board Mfg","b",0,"ACME","ACME",1],["Board Product","b",1,"MB-X99","MB-X99",0],["Board Serial","b",2,"SN-BRD-7781","SN-BRD-7781",0],["Board Part Number","b",3,"PN-44-2201","PN-44-2201",0],["Board FRU File ID","b",4,"","",0],["Board Extra 1","b",5,"","",0]]],product:["产品 Product","P",[["Product Manufacturer","p",0,"ACME","ACME",0],["Product Name","p",1,"Server-G5","Server-G5",0],["Product Part Number","p",2,"SVR-G5-A1","SVR-G5-A1",0],["Product Version","p",3,"","",0],["Product Serial","p",4,"PSN-99812","PSN-99877",0],["Product Asset Tag","p",5,"","ASSET-0099",0],["Product FRU File ID","p",6,"","",0]]]};
+const NAV=[["conn","⬢","连接管理",""],["fru","✎","FRU 读写",""],["profile","❒","Profile 管理",""],["_d"],["bin","◳","离线 bin 编辑","PR4"],["batch","⊟","批量刷写","PR5"],["audit","☶","历史审计","PR3"],["settings","⚘","设置","PR3"]];
+const TITLES={conn:"连接管理",fru:"FRU 读写",profile:"Profile 管理",bin:"离线 bin 编辑",batch:"批量刷写",audit:"历史审计",settings:"设置"};
+let page="conn";
+const BASE='<span class="fl">-H 10.20.30.40 -I lanplus -C 3 -U Administrator -P </span><span class="pw">********</span>';
+
+function shell(inner){
+ const navs=NAV.map(n=>n[0]==="_d"?'<div style="height:1px;background:var(--line);margin:10px 16px;"></div>':`<div class="nav ${n[0]===page?'on':''}" onclick="go('${n[0]}')"><span class="ic">${n[1]}</span><span>${n[2]}</span>${n[3]?`<span class="pr">${n[3]}</span>`:''}</div>`).join('');
+ return `
+ <div class="appbar"><div class="mark">❦</div><div class="nm">FRUBench</div><div class="ver">v0.1.0</div><div class="sp"></div><button class="tool" title="主题">◐</button><button class="tool" title="设置" onclick="go('settings')">⚘</button></div>
+ <div class="body">
+   <aside class="side"><div class="grp">工作台</div>${navs}<div class="foot">ipmitool 1.8.19<br/>PATH · 就绪</div></aside>
+   <div class="main">
+     <div class="head"><div class="t">${TITLES[page]}</div><div class="sub">${page==='fru'?'10.20.30.40 · OpenBMC A+X · fru_id 0':''}</div></div>
+     <div class="scroll">${inner}</div>
+     <div class="status"><span class="s"><span class="dot"></span>已连接</span><span class="s">10.20.30.40 · OpenBMC A+X</span><span class="s">ipmitool 1.8.19</span><span class="sp"></span><span class="s">FRU 0 · cipher 3</span></div>
+   </div>
+ </div>
+ <div class="mask" id="drawerMask" onclick="closeMask()"><div id="drawer" onclick="event.stopPropagation()" style="margin:auto;display:contents"></div></div>`;
+}
+function go(p){page=p;render();}
+function closeMask(){const m=document.getElementById('drawerMask');m.className='mask';document.getElementById('drawer').innerHTML='';}
+
+function pageConn(){
+ const opts=PROFILES.map(p=>`<option ${p[0]==='openbmc-ax'?'selected':''}>${p[1]}</option>`).join('');
+ const recent=RECENT.map(r=>`<div class="recent"><div class="sq">▣</div><div><div class="h">${r[0]}</div><div class="m">${r[2]} · ${r[1]} · C${r[3]}</div></div><div class="at">${r[4]}</div></div>`).join('');
+ return `<div class="cols">
+  <div class="panel"><h3><span class="ic">⬢</span>连接 BMC</h3><div class="pad">
+    <div class="grid2"><div><label class="fl">主机地址</label><input class="inp" value="10.20.30.40"/></div><div><label class="fl">用户名</label><input class="inp" value="Administrator"/></div></div>
+    <div style="margin-top:13px"><label class="fl">密码</label><input class="inp" type="password" value="secret-raw"/><div class="callout">密码经 -P 传给 ipmitool，但日志/命令预演中脱敏为 ********；持久化交由操作系统密钥链。</div></div>
+    <div class="grid3" style="margin-top:13px"><div><label class="fl">Cipher Suite</label><input class="inp" value="3"/></div><div><label class="fl">FRU ID</label><input class="inp" value="0"/></div><div><label class="fl">BMC Profile（手动）</label><select class="inp">${opts}</select></div></div>
+    <div style="margin-top:17px;display:flex;gap:11px"><button class="btn">⚡ 测试连接（mc info）</button><button class="btn pri">▼ 连接并读取 FRU</button></div>
+    <div class="banner ok" style="margin-top:17px;margin-bottom:0"><div class="g">✓</div><div><h4>已连接</h4><p>Manufacturer: ACME · FW 4.21 · 协商 cipher 3</p></div></div>
+  </div></div>
+  <div class="panel" style="margin-bottom:0"><h3><span class="ic">↺</span>最近连接</h3>${recent}</div>
+ </div>`;
+}
+function fruArea(key){
+ const [title,badge,rows]=AREAS[key];const dirtyN=rows.filter(r=>!r[5]&&r[3]!==r[4]).length;
+ const cells=rows.map(r=>{const [name,sec,idx,oldv,curv,ro]=r;const dirty=!ro&&oldv!==curv,empty=oldv===""&&curv==="";
+  return `<div class="fcell ${dirty?'dirty':''} ${empty?'empty':''}"><div class="lab">${name} <span class="ix">[${sec},${idx}]</span>${dirty?'<span class="tag warn">✎ 已改</span>':''}${empty?'<span class="tag">空·需整块写</span>':''}${ro?'<span class="tag">只读</span>':''}</div><input class="inp" value="${curv}" ${ro?'disabled':''} ${empty?'placeholder="（未写入）"':''}/>${dirty?`<div class="old">原值 <s>${oldv||'（空）'}</s></div>`:''}</div>`;}).join('');
+ return `<div class="panel"><h3><span class="area-h"><span class="badge">${badge}</span>${title}</span><span style="margin-left:auto">${dirtyN?`<span class="tag warn">${dirtyN} 处改动</span>`:'<span style="color:var(--ink3);font-size:12px">无改动</span>'}</span></h3><div class="pad"><div class="fru-grid">${cells}</div></div></div>`;
+}
+function pageFru(){
+ return `<div class="toolbar"><span class="tag gr">✎ 槽位</span><select class="inp" style="width:270px"><option>ID 0 — Builtin FRU（主板）</option><option>ID 1 — BMC Board</option><option>ID 2 — PSU 1</option></select><button class="btn">↻ 读取</button><div style="flex:1"></div><button class="btn danger" onclick="openPreview()">⚠ 预演并写入（3 处改动）</button></div><div id="resultSlot"></div>${fruArea('chassis')}${fruArea('board')}${fruArea('product')}`;
+}
+function pageProfile(){
+ const rows=PROFILES.map(p=>{const [id,name,write,cipher,builtin,hooks]=p;
+  return `<tr><td><b>${name}</b> ${builtin?'<span class="tag">🔒 内置</span>':'<span class="tag gr">自定义</span>'}</td><td class="mono">${id}</td><td class="mono" style="color:var(--ink2)">${write}</td><td style="text-align:center" class="mono">${cipher}</td><td style="text-align:center">${hooks?`<span class="tag vio">${hooks}</span>`:'<span style="color:var(--ink3)">—</span>'}</td><td><div style="display:flex;gap:6px"><button class="iconbtn" title="克隆" onclick="openProfile(0)">⧉</button><button class="iconbtn" title="编辑" ${builtin?'disabled':"onclick=\"openProfile(1)\""}>✎</button><button class="iconbtn dgr" title="删除" ${builtin?'disabled':''}>🗑</button></div></td></tr>`;}).join('');
+ return `<div class="panel" style="margin-bottom:0"><h3><span class="ic">❒</span>BMC Profile<span style="margin-left:auto"><button class="btn pri" onclick="openProfile(2)">＋ 新建 Profile</button></span></h3><div class="pad" style="padding:0"><div style="padding:13px 16px;background:var(--ok-bg);border-bottom:1px solid var(--line);font-size:13px;color:var(--ink2)">ⓘ 内置 6 个 Profile 只读，不可编辑/删除（防止误改高危写命令与解锁序列）。如需调整，请「克隆」为自定义后编辑。</div><table class="tbl"><thead><tr><th>名称</th><th>ID</th><th>字段写方式</th><th style="text-align:center">默认 Cipher</th><th style="text-align:center">Hook</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+function hookCard(kind,phase,must,ipmiVal,rf){
+ const ipmiOn=kind==='ipmi';
+ return `<div class="hook"><header><span class="seg"><button class="${phase==='pre'?'on':''}">Pre 解锁</button><button class="${phase==='post'?'on':''}">Post 锁回</button></span><span class="seg"><button class="${ipmiOn?'on':''}">IPMI raw</button><button class="${!ipmiOn?'on':''}">Redfish</button></span><span style="margin-left:auto"><button class="iconbtn dgr" title="移除">🗑</button></span></header><div class="pad">
+   <div class="sw" style="margin-bottom:11px"><span class="t ${must?'on':''}"></span>失败时仍执行（must_run_on_failure）${must?'<span class="tag dgr">关键路径</span>':''}</div>
+   ${ipmiOn?`<label class="fl">IPMI raw 命令序列（每行一条，base 参数自动注入）</label><textarea class="inp" rows="3" style="resize:vertical">${ipmiVal}</textarea>`
+   :`<div class="grid2" style="grid-template-columns:90px 1fr"><div><label class="fl">方法</label><select class="inp"><option>POST</option><option>GET</option></select></div><div><label class="fl">Redfish URL</label><input class="inp" value="${rf.url}"/></div></div>
+     <div style="margin-top:11px"><label class="fl">请求体（JSON）</label><textarea class="inp" rows="2">${rf.body}</textarea></div>
+     <div style="margin-top:11px;display:flex;gap:20px;flex-wrap:wrap"><div class="sw"><span class="t on" style="background:var(--green)"></span>带 If-Match（先 GET 取 ETag）</div><div class="sw"><span class="t on" style="background:var(--warn)"></span>允许自签证书 <span class="tag warn">跳过证书校验</span></div></div>
+     <div style="margin-top:11px;padding:9px 11px;background:var(--ok-bg);border:1px solid var(--line);border-radius:7px;font-size:12px;color:var(--ink2)">ⓘ Redfish 仅用于解锁/锁回写保护，不读写 FRU 数据。</div>`}
+ </div></div>`;
+}
+function openProfile(mode){
+ document.getElementById('drawer').innerHTML=`<div class="drawer"><header><h3>${mode===2?'新建 Profile':'编辑 Profile · 产线-AX-定制'}</h3><span class="ac"><button class="btn" onclick="closeMask()">取消</button><button class="btn pri">保存</button></span></header><div class="inner">
+   <div class="grid2"><div><label class="fl">Profile ID</label><input class="inp" value="my-ax-prod"/></div><div><label class="fl">显示名称</label><input class="inp" value="产线-AX-定制"/></div></div>
+   <div class="grid2" style="margin-top:13px;grid-template-columns:1.4fr 1fr"><div><label class="fl">字段写方式</label><select class="inp"><option>标准 fru edit field</option><option>华为 OEM raw 0x30 0x90</option></select></div><div><label class="fl">默认 Cipher</label><input class="inp" value="3"/></div></div>
+   <div class="divz">写保护 Hook（3）</div><div class="callout" style="margin-bottom:11px">写入前后解除/恢复写保护，按列表顺序执行；Post 锁回建议开启「失败时仍执行」。</div>
+   ${hookCard('ipmi','pre',false,'raw 0x3a 0x16 0x00\\nraw 0x3a 0x11 0x03 148')}${hookCard('ipmi','post',true,'raw 0x3a 0x11 0x05 148\\nraw 0x3a 0x16 0x01')}${hookCard('redfish','pre',false,'',{url:'https://<bmc>/redfish/v1/Chassis/1/Oem/.../writeRegister',body:'{"Value": 0}'})}
+   <button class="btn" style="width:100%;justify-content:center;border-style:dashed">＋ 添加 Hook</button>
+ </div></div>`;
+ const m=document.getElementById('drawerMask');m.className='mask on right';
+}
+function openPreview(){
+ const steps=[["1","备份","","fru_id 0 整块读出到时间戳备份文件（失败则中止写入）",`ipmitool ${BASE} <span class="sb">fru read</span> 0 backup-10.20.30.40-0-20260530T0130.bin`,""],
+  ["2","解锁 Pre-Hook","vio","A+X 写保护解锁（Mode A/B）",`ipmitool ${BASE} <span class="sb">raw</span> 0x3a 0x16 0x00\nipmitool ${BASE} <span class="sb">raw</span> 0x3a 0x11 0x03 148`,"PRE"],
+  ["3","写入字段","warn","3 处字段写入",`ipmitool ${BASE} <span class="sb">fru edit</span> 0 field c 1 "CN-CHS-0042"\nipmitool ${BASE} <span class="sb">fru edit</span> 0 field p 4 "PSN-99877"\nipmitool ${BASE} <span class="sb">fru edit</span> 0 field p 5 "ASSET-0099"`,""],
+  ["4","读回校验","gr","重新读取并逐字段比对 + 字节级比对（不一致不自动重试）",`ipmitool ${BASE} <span class="sb">fru print</span> 0\nipmitool ${BASE} <span class="sb">fru read</span> 0 after.bin`,""],
+  ["5","锁回 Post-Hook","vio","恢复写保护（无论成败都必须执行）",`ipmitool ${BASE} <span class="sb">raw</span> 0x3a 0x11 0x05 148\nipmitool ${BASE} <span class="sb">raw</span> 0x3a 0x16 0x01`,"POST",1]];
+ const body=steps.map(s=>`<div class="step"><div class="n">${s[0]}</div><div class="bd"><div class="d"><b>${s[1]}</b>${s[5]?`<span class="tag vio">${s[5]}</span>`:''}${s[6]?'<span class="tag dgr">⚠ 失败时仍执行</span>':''}<span style="color:var(--ink3)">${s[3]}</span></div><div class="cmd">${s[4]}</div></div></div>`).join('');
+ document.getElementById('drawer').innerHTML=`<div class="modal"><header><div class="g">⚠</div><h3>命令预演 · 写前确认</h3><span class="meta">10.20.30.40 · OpenBMC A+X · fru_id 0</span></header><div class="steps">${body}</div><footer><span class="note">密码已脱敏 · 备份失败将中止 · 读回不一致不会自动重试</span><button class="btn" onclick="closeMask()">取消</button><button class="btn danger" onclick="closeMask();showResult('mismatch')">⚠ 确认执行写入</button></footer></div>`;
+ const m=document.getElementById('drawerMask');m.className='mask on center';
+}
+function showResult(kind){const slot=document.getElementById('resultSlot');if(!slot)return;let h='';
+ if(kind==='ok')h=`<div class="banner ok"><div class="g">✓</div><div><h4>写入成功 · 读回校验一致</h4><p>3 处字段已写入并通过字段级 + 字节级校验，写保护已锁回。备份保留于 backup-…T0130.bin。</p></div></div>`;
+ if(kind==='mismatch')h=`<div class="banner dgr"><div class="g">✕</div><div><h4>读回校验不一致 — 已停止，未自动重试</h4><p>写入返回成功但读回与预期不符，设备状态存疑，请人工核查，备份已保留。</p><div class="diff">Product Asset Tag　期望 <span class="w">ASSET-0099</span>　实读 <span class="gg">ASSET-0012</span></div></div></div>`;
+ if(kind==='lock')h=`<div class="banner lock"><div class="g">⚠</div><div><h4>写保护锁回失败 — 设备可能仍处于解锁状态</h4><p>Post-Hook 锁回失败，已尽力重试仍未成功。<b>设备写保护可能未恢复</b>，请立即手动执行下方命令重锁：</p><div class="relock"><code>ipmitool -H 10.20.30.40 -I lanplus -C 3 -U Administrator -P ******** raw 0x3a 0x11 0x05 148</code><button class="cp">⧉ 复制</button></div></div></div>`;
+ slot.innerHTML=h;
+}
+function pagePlaceholder(t,pr){return `<div class="panel" style="margin-bottom:0"><div class="pad" style="text-align:center;padding:64px 20px;color:var(--ink3)"><div style="font-size:38px;opacity:.3">◳</div><div style="margin-top:13px;font-family:var(--read)">${t}</div><div class="tag" style="margin-top:11px">${pr} 实现</div></div></div>`;}
+function render(){
+ let inner;
+ if(page==='conn')inner=pageConn();else if(page==='fru')inner=pageFru();else if(page==='profile')inner=pageProfile();
+ else if(page==='bin')inner=pagePlaceholder('离线 bin 编辑：导入→解析→编辑→重建（修正 checksum）→导出/整块写回','PR4');
+ else if(page==='batch')inner=pagePlaceholder('批量刷写：CSV/模板→任务队列→逐机备份/写/校验→失败重试','PR5');
+ else if(page==='audit')inner=pagePlaceholder('历史审计：每次写操作的主机/profile/字段/时间/结果/备份路径','PR3');
+ else inner=pagePlaceholder('设置：ipmitool 路径 / 凭据管理 / 升级检测 / 全局选项','PR3');
+ document.getElementById('app').innerHTML=shell(inner);
+ if(page==='fru'){const bar=document.createElement('div');bar.style.cssText='position:fixed;bottom:32px;left:50%;transform:translateX(-50%);display:flex;gap:2px;background:var(--green);border-radius:100px;padding:4px;z-index:40;box-shadow:0 6px 20px rgba(63,107,80,.3)';bar.innerHTML=['无','成功:ok','读回不一致:mismatch','锁回失败:lock'].map(s=>{const [l,k]=s.split(':');return `<button onclick="showResult('${k||''}')" style="border:none;background:transparent;color:#dfeae0;font-family:var(--read);font-size:13px;padding:5px 14px;border-radius:100px">${l}</button>`}).join('');document.getElementById('app').appendChild(bar);}
+}
+render();
+</script>
+</script>
+</body>
+</html>
