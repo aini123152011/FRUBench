@@ -18,6 +18,7 @@ pub fn run() {
             commands::list_profiles,
             commands::add_profile,
             commands::update_profile,
+            commands::reset_profile,
             commands::delete_profile,
             commands::clone_profile,
             commands::build_write_plan,

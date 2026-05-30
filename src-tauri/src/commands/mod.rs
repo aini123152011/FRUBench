@@ -54,11 +54,21 @@ pub fn add_profile(state: tauri::State<AppState>, profile: Profile) -> Result<()
     persist::save_store(&store).map_err(|e| e.to_user_message())
 }
 
-/// 更新自定义 profile（内置不可改）。
+/// 更新 profile（内置可改 Hook/cipher/名称，字段写方式锁定；自定义全字段可改）。
 #[tauri::command]
 pub fn update_profile(state: tauri::State<AppState>, profile: Profile) -> Result<(), String> {
     let mut store = state.profiles.lock().unwrap();
     store.update(profile).map_err(|e| e.to_user_message())?;
+    persist::save_store(&store).map_err(|e| e.to_user_message())
+}
+
+/// 把内置 profile 恢复到出厂默认。
+#[tauri::command]
+pub fn reset_profile(state: tauri::State<AppState>, id: String) -> Result<(), String> {
+    let mut store = state.profiles.lock().unwrap();
+    store
+        .reset_to_default(&id)
+        .map_err(|e| e.to_user_message())?;
     persist::save_store(&store).map_err(|e| e.to_user_message())
 }
 

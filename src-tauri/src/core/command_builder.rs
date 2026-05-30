@@ -301,7 +301,7 @@ mod tests {
         assert!(ensure_field_method(openbmc, FieldWriteMethod::StandardFieldEdit).is_ok());
         assert!(ensure_field_method(openbmc, FieldWriteMethod::HuaweiOemRaw).is_err());
 
-        let huawei = store.find("huawei-ibmc").unwrap();
+        let huawei = store.find("ibmc").unwrap();
         assert!(ensure_field_method(huawei, FieldWriteMethod::HuaweiOemRaw).is_ok());
     }
 }

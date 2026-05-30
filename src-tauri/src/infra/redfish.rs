@@ -9,15 +9,19 @@
 use crate::core::profile::HookAction;
 use crate::error::{FruError, Result};
 
-/// 执行一个 Redfish Hook。`if_match` 时先 GET 同 URL 取 ETag，再带 `If-Match` 发起写请求。
+/// 执行一个 Redfish Hook。
+///
+/// 逻辑：etag_url 非空 → 先 GET 该【资源】取 ETag → POST action_url 带 `If-Match`；
+/// etag_url 为空 → 直接 POST action_url（不带 If-Match）。
+/// 带 Oem 的 action 端点本身通常不能 GET 取 ETag，故 ETag 来源是单独的资源 URL。
 ///
 /// 非 Redfish 的 HookAction 传入会返回错误（调用方应只对 Redfish Hook 调用本函数）。
 pub fn run_redfish_hook(action: &HookAction) -> Result<()> {
     let HookAction::Redfish {
         method,
-        url,
+        action_url,
+        etag_url,
         body,
-        if_match,
         insecure,
     } = action
     else {
@@ -29,24 +33,25 @@ pub fn run_redfish_hook(action: &HookAction) -> Result<()> {
         .build()
         .map_err(|e| FruError::Connection(format!("构建 Redfish 客户端失败：{e}")))?;
 
-    // 1. 可选：GET 取 ETag
-    let etag = if *if_match {
-        let resp = client
-            .get(url)
-            .send()
-            .map_err(|e| FruError::Connection(format!("Redfish GET 失败：{e}")))?;
-        resp.headers()
-            .get(reqwest::header::ETAG)
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string())
-    } else {
-        None
+    // 1. 可选：GET 资源取 ETag
+    let etag = match etag_url {
+        Some(url) if !url.is_empty() => {
+            let resp = client
+                .get(url)
+                .send()
+                .map_err(|e| FruError::Connection(format!("Redfish GET 取 ETag 失败：{e}")))?;
+            resp.headers()
+                .get(reqwest::header::ETAG)
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.to_string())
+        }
+        _ => None,
     };
 
-    // 2. 写请求（方法由 profile 指定）
+    // 2. 写请求（方法由 profile 指定）打到 action_url
     let m = reqwest::Method::from_bytes(method.as_bytes())
         .map_err(|_| FruError::InvalidArgument(format!("非法 HTTP 方法：{method}")))?;
-    let mut req = client.request(m, url);
+    let mut req = client.request(m, action_url);
     if let Some(tag) = etag {
         req = req.header(reqwest::header::IF_MATCH, tag);
     }

@@ -48,14 +48,16 @@ fn render_hook(conn: &Connection, fru_id: u8, hook: &Hook) -> Vec<String> {
             .collect(),
         HookAction::Redfish {
             method,
-            url,
-            if_match,
+            action_url,
+            etag_url,
             insecure,
             ..
         } => {
-            let mut s = format!("Redfish {method} {url}");
-            if *if_match {
-                s.push_str("  (先 GET 取 ETag → If-Match)");
+            let mut s = format!("Redfish {method} {action_url}");
+            if let Some(eu) = etag_url {
+                if !eu.is_empty() {
+                    s.push_str(&format!("  (先 GET {eu} 取 ETag → If-Match)"));
+                }
             }
             if *insecure {
                 s.push_str("  [允许自签证书]");
@@ -92,7 +94,7 @@ pub fn build_plan(
     });
 
     // 2. pre-hook
-    for hook in profile.hooks_for(HookPhase::Pre) {
+    for hook in profile.hooks_for(HookPhase::Pre, fru_id) {
         steps.push(PlanStep {
             kind: "hook_pre".into(),
             desc: "解锁写保护（Pre-Hook）".into(),
@@ -150,7 +152,7 @@ pub fn build_plan(
     });
 
     // 5. post-hook
-    for hook in profile.hooks_for(HookPhase::Post) {
+    for hook in profile.hooks_for(HookPhase::Post, fru_id) {
         steps.push(PlanStep {
             kind: "hook_post".into(),
             desc: "恢复写保护（Post-Hook，无论写入成败都必须执行）".into(),
@@ -198,21 +200,28 @@ pub struct SafeWriteResult {
     pub lock_back_failure: Option<LockBackFailure>,
 }
 
-/// 执行 pre-hook 的实际 IPMI 命令（Redfish 在 PR2 由 infra 层另行处理，这里仅 IPMI raw）。
+/// 执行一个 Hook 的实际命令。IPMI raw 直接走 executor；Redfish 需在 infra 层串联，
+/// 这里显式报错而非静默跳过——避免"以为解锁了其实没解锁"的隐患（execute 接真机串联时由
+/// 调用方注入 Redfish 执行，或在 commands 层先处理 Redfish hook）。
 fn run_ipmi_hook(
     exec: &dyn IpmiExecutor,
     conn: &Connection,
     hook: &Hook,
 ) -> crate::error::Result<()> {
-    if let HookAction::IpmiRaw { commands } = &hook.action {
-        for raw in commands {
-            let mut argv = command_builder::base_args(conn);
-            argv.push("raw".to_string());
-            argv.extend(raw.iter().cloned());
-            exec.run(&argv)?;
+    match &hook.action {
+        HookAction::IpmiRaw { commands } => {
+            for raw in commands {
+                let mut argv = command_builder::base_args(conn);
+                argv.push("raw".to_string());
+                argv.extend(raw.iter().cloned());
+                exec.run(&argv)?;
+            }
+            Ok(())
         }
+        HookAction::Redfish { .. } => Err(crate::error::FruError::Connection(
+            "Redfish 写保护 Hook 需在 infra 层执行，SafeWrite 主编排暂未接入（PR2 待联调）".into(),
+        )),
     }
-    Ok(())
 }
 
 /// 执行 SafeWrite 闭环。post-hook 锁回用 scopeguard 保证在任何提前返回/panic 下都尝试执行。
@@ -233,7 +242,7 @@ pub fn execute(
     let lock_fail: RefCell<Option<LockBackFailure>> = RefCell::new(None);
 
     // 守卫：无论后续如何返回，都执行 post-hook 锁回。
-    let post_hooks: Vec<&Hook> = profile.hooks_for(HookPhase::Post);
+    let post_hooks: Vec<&Hook> = profile.hooks_for(HookPhase::Post, fru_id);
     let guard = scopeguard::guard((), |_| {
         for hook in &post_hooks {
             if let Err(e) = run_ipmi_hook(exec, conn, hook) {
@@ -258,7 +267,7 @@ pub fn execute(
             };
         }
         // 2. pre-hook 解锁
-        for hook in profile.hooks_for(HookPhase::Pre) {
+        for hook in profile.hooks_for(HookPhase::Pre, fru_id) {
             if let Err(e) = run_ipmi_hook(exec, conn, hook) {
                 return WriteOutcome::WriteFailed {
                     detail: format!("写保护解锁失败：{e}"),
@@ -516,7 +525,7 @@ mod tests {
     fn huawei_plan_has_clear_and_commit() {
         // 华为 OEM raw 预演含清事务与提交事务
         let store = ProfileStore::new();
-        let hw = store.find("huawei-ibmc").unwrap();
+        let hw = store.find("ibmc").unwrap();
         let plan = build_plan(&conn(), hw, 0, &edits(), "/tmp/b.bin");
         let write = plan.iter().find(|s| s.kind == "write").unwrap();
         let joined = write.commands.join("\n");
