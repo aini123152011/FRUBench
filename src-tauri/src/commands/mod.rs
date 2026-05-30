@@ -5,6 +5,7 @@
 
 use std::sync::Mutex;
 
+use crate::core::batch::{self, ItemOutcome};
 use crate::core::command_builder::{Connection, Section};
 use crate::core::fru_binary::{self, BoardArea, ChassisArea, Field, FruImage, ProductArea};
 use crate::core::ipmitool::{IpmitoolInfo, IpmitoolResolver};
@@ -207,44 +208,61 @@ pub fn execute_safe_write(
 
     // 落审计（失败不阻断返回结果）
     if let Some(db) = &state.audit {
-        let (result_kind, detail) = match &result.outcome {
-            safe_write::WriteOutcome::Success => ("success", None),
-            safe_write::WriteOutcome::VerifyMismatch { detail } => {
-                ("verify_mismatch", Some(detail.clone()))
-            }
-            safe_write::WriteOutcome::WriteFailed { detail } => {
-                ("write_failed", Some(detail.clone()))
-            }
-        };
-        // 锁回失败优先级最高，覆盖结果标记
-        let (result_kind, detail) = match &result.lock_back_failure {
-            Some(lf) => ("lockback_failed", Some(lf.detail.clone())),
-            None => (result_kind, detail),
-        };
-        let changed = serde_json::to_string(
-            &edits
-                .iter()
-                .map(|e| {
-                    serde_json::json!({"section": e.section.tag(), "index": e.index, "new": e.value})
-                })
-                .collect::<Vec<_>>(),
-        )
-        .unwrap_or_else(|_| "[]".into());
-        let entry = AuditEntry {
-            host: conn.host.clone(),
-            profile: profile_id.clone(),
+        let (kind, detail) = outcome_to_kind(&result);
+        let _ = db.append(&audit_entry(
+            &conn.host,
+            &profile_id,
             fru_id,
-            changed,
-            backup_path: result.backup_path.clone(),
-            result: result_kind.into(),
+            &edits,
+            &result.backup_path,
+            kind,
             detail,
-        };
-        if let Err(e) = db.append(&entry) {
-            tracing::warn!(error = %e, "写审计失败（不影响写操作结果）");
-        }
+        ));
     }
 
     Ok(result)
+}
+
+/// 把 SafeWriteResult 归类为审计 result 字符串 + 详情（锁回失败优先级最高）。
+fn outcome_to_kind(result: &SafeWriteResult) -> (&'static str, Option<String>) {
+    if let Some(lf) = &result.lock_back_failure {
+        return ("lockback_failed", Some(lf.detail.clone()));
+    }
+    match &result.outcome {
+        safe_write::WriteOutcome::Success => ("success", None),
+        safe_write::WriteOutcome::VerifyMismatch { detail } => {
+            ("verify_mismatch", Some(detail.clone()))
+        }
+        safe_write::WriteOutcome::WriteFailed { detail } => ("write_failed", Some(detail.clone())),
+    }
+}
+
+/// 构造审计记录（changed 为脱敏的字段 JSON，绝不含密码）。
+fn audit_entry(
+    host: &str,
+    profile_id: &str,
+    fru_id: u8,
+    edits: &[FieldEdit],
+    backup_path: &str,
+    result: &str,
+    detail: Option<String>,
+) -> AuditEntry {
+    let changed = serde_json::to_string(
+        &edits
+            .iter()
+            .map(|e| serde_json::json!({"section": e.section.tag(), "index": e.index, "new": e.value}))
+            .collect::<Vec<_>>(),
+    )
+    .unwrap_or_else(|_| "[]".into());
+    AuditEntry {
+        host: host.to_string(),
+        profile: profile_id.to_string(),
+        fru_id,
+        changed,
+        backup_path: backup_path.to_string(),
+        result: result.to_string(),
+        detail,
+    }
 }
 
 // ===== 审计查询 =====
@@ -365,4 +383,119 @@ pub fn decode_fru_bin(bytes: Vec<u8>) -> Result<FruImageDto, String> {
 pub fn encode_fru_bin(image: FruImageDto) -> Result<Vec<u8>, String> {
     let img: FruImage = image.into();
     Ok(fru_binary::encode(&img))
+}
+
+// ===== 批量刷写 =====
+
+/// 解析批量 CSV，返回脱敏预览（host/user/profile/fru_id/字段数；**不返回密码**）。
+#[derive(serde::Serialize)]
+pub struct BatchPreviewRow {
+    pub host: String,
+    pub user: String,
+    pub profile_id: String,
+    pub fru_id: u8,
+    pub edit_count: usize,
+    /// 该机凭据是否已提供（CSV 内联密码非空）。
+    pub has_password: bool,
+}
+
+/// 解析 CSV 文本为脱敏预览行（密码不外传）。
+#[tauri::command]
+pub fn parse_batch_csv(text: String) -> Result<Vec<BatchPreviewRow>, String> {
+    let items = batch::parse_csv(&text).map_err(|e| e.to_user_message())?;
+    Ok(items
+        .into_iter()
+        .map(|it| BatchPreviewRow {
+            host: it.host,
+            user: it.user,
+            profile_id: it.profile_id,
+            fru_id: it.fru_id,
+            edit_count: it.edits.len(),
+            has_password: !it.password.is_empty(),
+        })
+        .collect())
+}
+
+/// 执行批量刷写：解析 CSV → 有限并发逐机 SafeWrite → 落审计 → 返回逐机结局。
+///
+/// 密码仅在内存逐机执行时取用，绝不进审计/日志/事件。进度通过 `batch://progress` 事件推送
+/// （ItemOutcome，已脱敏）。
+#[tauri::command]
+pub fn execute_batch(
+    app: tauri::AppHandle,
+    state: tauri::State<AppState>,
+    csv_text: String,
+    concurrency: usize,
+) -> Result<Vec<ItemOutcome>, String> {
+    use tauri::Emitter;
+
+    let items = batch::parse_csv(&csv_text).map_err(|e| e.to_user_message())?;
+    if items.is_empty() {
+        return Err("CSV 无有效数据行".into());
+    }
+
+    // 解析 ipmitool 一次（全批共用）
+    let info = IpmitoolResolver::new()
+        .detect()
+        .map_err(|e| e.to_user_message())?;
+    let exec = ProcessExecutor::new(info.path);
+
+    // 预取各 profile（克隆，避免 worker 持锁）
+    let profiles: std::collections::HashMap<String, Profile> = {
+        let store = state.profiles.lock().unwrap();
+        items
+            .iter()
+            .filter_map(|it| {
+                store
+                    .find(&it.profile_id)
+                    .ok()
+                    .map(|p| (it.profile_id.clone(), p.clone()))
+            })
+            .collect()
+    };
+
+    // 审计写入串行化（sqlx 单线程 runtime，不可并发 append）
+    let audit_lock = Mutex::new(());
+
+    let run_one = |it: &batch::BatchItem| -> (String, Option<String>) {
+        let profile = match profiles.get(&it.profile_id) {
+            Some(p) => p,
+            None => {
+                return (
+                    "error".into(),
+                    Some(format!("未知 profile：{}", it.profile_id)),
+                )
+            }
+        };
+        let conn = Connection {
+            host: it.host.clone(),
+            user: it.user.clone(),
+            password: it.password.clone(), // 明文仅此处内存取用
+            cipher: profile.default_cipher,
+        };
+        let backup = format!("backup-{}-{}-batch.bin", it.host, it.fru_id);
+        let result = safe_write::execute(&exec, &conn, profile, it.fru_id, &it.edits, &backup);
+        let (kind, detail) = outcome_to_kind(&result);
+        // 落审计（串行 + 脱敏；失败不阻断）
+        if let Some(db) = &state.audit {
+            let _g = audit_lock.lock().unwrap();
+            let _ = db.append(&audit_entry(
+                &it.host,
+                &it.profile_id,
+                it.fru_id,
+                &it.edits,
+                &result.backup_path,
+                kind,
+                detail.clone(),
+            ));
+        }
+        (kind.to_string(), detail)
+    };
+
+    let on_progress = |o: &ItemOutcome| {
+        let _ = app.emit("batch://progress", o);
+    };
+
+    let outcomes = batch::run_batch(&items, concurrency, run_one, on_progress);
+    Ok(outcomes)
 }

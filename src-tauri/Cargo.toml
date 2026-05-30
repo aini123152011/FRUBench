@@ -37,6 +37,8 @@ keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sy
 sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
 # sqlx 异步桥接到同步命令层（block_on）
 tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
+# 批量刷写 CSV 解析
+csv = "1.4.0"
 
 [features]
 # 默认启用自定义协议，Tauri 生产构建需要
