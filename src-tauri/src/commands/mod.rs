@@ -6,6 +6,7 @@
 use std::sync::Mutex;
 
 use crate::core::command_builder::{Connection, Section};
+use crate::core::fru_binary::{self, BoardArea, ChassisArea, Field, FruImage, ProductArea};
 use crate::core::ipmitool::{IpmitoolInfo, IpmitoolResolver};
 use crate::core::profile::{Profile, ProfileStore};
 use crate::core::safe_write::{self, FieldEdit, PlanStep, ProcessExecutor, SafeWriteResult};
@@ -255,4 +256,113 @@ pub fn list_audit(state: tauri::State<AppState>, limit: i64) -> Result<Vec<Audit
         Some(db) => db.recent(limit).map_err(|e| e.to_user_message()),
         None => Ok(vec![]),
     }
+}
+
+// ===== 离线 bin 编解码（IPC DTO，复用 core::fru_binary） =====
+
+/// 字段 DTO（值 + 类型码）。
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct FieldDto {
+    pub value: String,
+    pub type_code: u8,
+}
+impl From<&Field> for FieldDto {
+    fn from(f: &Field) -> Self {
+        Self {
+            value: f.value.clone(),
+            type_code: f.type_code,
+        }
+    }
+}
+impl From<FieldDto> for Field {
+    fn from(d: FieldDto) -> Self {
+        Field {
+            type_code: d.type_code,
+            value: d.value,
+        }
+    }
+}
+
+/// FRU 镜像 DTO（前端可读/可回传；不透明区以字节数组保留）。
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+pub struct FruImageDto {
+    pub internal_use: Option<Vec<u8>>,
+    pub chassis: Option<ChassisDto>,
+    pub board: Option<BoardDto>,
+    pub product: Option<ProductDto>,
+    pub multirecord: Option<Vec<u8>>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct ChassisDto {
+    pub chassis_type: u8,
+    pub fields: Vec<FieldDto>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct BoardDto {
+    pub lang: u8,
+    pub mfg_minutes: u32,
+    pub fields: Vec<FieldDto>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct ProductDto {
+    pub lang: u8,
+    pub fields: Vec<FieldDto>,
+}
+
+impl From<&FruImage> for FruImageDto {
+    fn from(img: &FruImage) -> Self {
+        Self {
+            internal_use: img.internal_use.clone(),
+            chassis: img.chassis.as_ref().map(|a| ChassisDto {
+                chassis_type: a.chassis_type,
+                fields: a.fields.iter().map(FieldDto::from).collect(),
+            }),
+            board: img.board.as_ref().map(|a| BoardDto {
+                lang: a.lang,
+                mfg_minutes: a.mfg_minutes,
+                fields: a.fields.iter().map(FieldDto::from).collect(),
+            }),
+            product: img.product.as_ref().map(|a| ProductDto {
+                lang: a.lang,
+                fields: a.fields.iter().map(FieldDto::from).collect(),
+            }),
+            multirecord: img.multirecord.clone(),
+        }
+    }
+}
+impl From<FruImageDto> for FruImage {
+    fn from(d: FruImageDto) -> Self {
+        FruImage {
+            internal_use: d.internal_use,
+            chassis: d.chassis.map(|c| ChassisArea {
+                chassis_type: c.chassis_type,
+                fields: c.fields.into_iter().map(Into::into).collect(),
+            }),
+            board: d.board.map(|b| BoardArea {
+                lang: b.lang,
+                mfg_minutes: b.mfg_minutes,
+                fields: b.fields.into_iter().map(Into::into).collect(),
+            }),
+            product: d.product.map(|p| ProductArea {
+                lang: p.lang,
+                fields: p.fields.into_iter().map(Into::into).collect(),
+            }),
+            multirecord: d.multirecord,
+        }
+    }
+}
+
+/// 解析离线 FRU bin 字节为结构化字段。
+#[tauri::command]
+pub fn decode_fru_bin(bytes: Vec<u8>) -> Result<FruImageDto, String> {
+    fru_binary::decode(&bytes)
+        .map(|img| FruImageDto::from(&img))
+        .map_err(|e| e.to_user_message())
+}
+
+/// 把结构化字段重建为 FRU bin 字节（修正长度/pad/checksum）。
+#[tauri::command]
+pub fn encode_fru_bin(image: FruImageDto) -> Result<Vec<u8>, String> {
+    let img: FruImage = image.into();
+    Ok(fru_binary::encode(&img))
 }

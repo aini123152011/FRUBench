@@ -8,9 +8,11 @@ import {
   PlanStepSchema,
   AuditRecordSchema,
   SafeWriteResultSchema,
+  FruImageDtoSchema,
   type AuditRecord,
   type Connection,
   type FieldEditDto,
+  type FruImageDto,
   type IpmitoolInfo,
   type PlanStep,
   type Profile,
@@ -105,4 +107,18 @@ export async function executeSafeWrite(
 /** 最近 N 条写操作审计。 */
 export async function listAudit(limit: number): Promise<AuditRecord[]> {
   return z.array(AuditRecordSchema).parse(await invoke("list_audit", { limit }));
+}
+
+// ===== 离线 bin 编解码 =====
+
+/** 解析离线 FRU bin 字节为结构化字段。 */
+export async function decodeFruBin(bytes: number[] | Uint8Array): Promise<FruImageDto> {
+  const arr = bytes instanceof Uint8Array ? Array.from(bytes) : bytes;
+  return FruImageDtoSchema.parse(await invoke("decode_fru_bin", { bytes: arr }));
+}
+
+/** 把结构化字段重建为 FRU bin 字节（修正长度/pad/checksum）。 */
+export async function encodeFruBin(image: FruImageDto): Promise<Uint8Array> {
+  const out = z.array(z.number()).parse(await invoke("encode_fru_bin", { image }));
+  return new Uint8Array(out);
 }

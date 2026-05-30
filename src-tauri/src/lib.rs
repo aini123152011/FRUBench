@@ -12,6 +12,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .manage(commands::AppState::load())
         .invoke_handler(tauri::generate_handler![
             commands::detect_ipmitool,
@@ -27,6 +29,8 @@ pub fn run() {
             commands::has_credential,
             commands::execute_safe_write,
             commands::list_audit,
+            commands::decode_fru_bin,
+            commands::encode_fru_bin,
         ])
         .run(tauri::generate_context!())
         .expect("启动 FRUBench 失败");

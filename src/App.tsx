@@ -6,6 +6,7 @@ import { FruPage } from "./features/fru/FruPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { AuditPage } from "./features/audit/AuditPage";
+import { BinPage } from "./features/bin/BinPage";
 import { Placeholder } from "./features/Placeholder";
 
 export function App() {
@@ -26,7 +27,7 @@ export function App() {
       body = <SettingsPage />;
       break;
     case "bin":
-      body = <Placeholder title="离线 bin 编辑：导入→解析→编辑→重建（修正 checksum）→导出/整块写回" pr="PR4" />;
+      body = <BinPage />;
       break;
     case "batch":
       body = <Placeholder title="批量刷写：CSV/模板→任务队列→逐机备份/写/校验→失败重试" pr="PR5" />;

@@ -93,6 +93,21 @@ export interface FruField {
   readonly?: boolean;
 }
 
+/** 离线 bin：FRU 镜像 DTO（对应后端 FruImageDto）。 */
+export const FieldDtoSchema = z.object({ value: z.string(), type_code: z.number() });
+export const ChassisDtoSchema = z.object({ chassis_type: z.number(), fields: z.array(FieldDtoSchema) });
+export const BoardDtoSchema = z.object({ lang: z.number(), mfg_minutes: z.number(), fields: z.array(FieldDtoSchema) });
+export const ProductDtoSchema = z.object({ lang: z.number(), fields: z.array(FieldDtoSchema) });
+export const FruImageDtoSchema = z.object({
+  internal_use: z.array(z.number()).nullable().default(null),
+  chassis: ChassisDtoSchema.nullable().default(null),
+  board: BoardDtoSchema.nullable().default(null),
+  product: ProductDtoSchema.nullable().default(null),
+  multirecord: z.array(z.number()).nullable().default(null),
+});
+export type FieldDto = z.infer<typeof FieldDtoSchema>;
+export type FruImageDto = z.infer<typeof FruImageDtoSchema>;
+
 /** 一条写操作审计记录（对应后端 AuditRecord）。 */
 export const AuditRecordSchema = z.object({
   id: z.number(),
