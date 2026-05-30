@@ -22,6 +22,12 @@ serde_json = "1.0.145"
 thiserror = "2.0.17"
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
+# Redfish HTTP（rustls-tls 避免 openssl 跨平台编译；blocking 便于在 core 内同步编排）
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+# 保证 SafeWrite 的 post-hook 锁回在失败/panic 路径下也执行
+scopeguard = "1.2.0"
+# 解析应用配置目录（自定义 profile 持久化）
+dirs = "6.0.0"
 
 [features]
 # 默认启用自定义协议，Tauri 生产构建需要

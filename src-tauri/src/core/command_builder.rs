@@ -9,7 +9,7 @@ use crate::core::profile::{FieldWriteMethod, Profile};
 use crate::error::{FruError, Result};
 
 /// BMC 连接参数。`password` 仅在内存中短暂持有，不落日志（日志经脱敏渲染）。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize)]
 pub struct Connection {
     pub host: String,
     pub user: String,
@@ -296,11 +296,12 @@ mod tests {
     #[test]
     fn ensure_field_method_dispatch() {
         // profile 字段写方式分发校验
-        let openbmc = profile::find("openbmc").unwrap();
+        let store = profile::ProfileStore::new();
+        let openbmc = store.find("openbmc").unwrap();
         assert!(ensure_field_method(openbmc, FieldWriteMethod::StandardFieldEdit).is_ok());
         assert!(ensure_field_method(openbmc, FieldWriteMethod::HuaweiOemRaw).is_err());
 
-        let huawei = profile::find("huawei-ibmc").unwrap();
+        let huawei = store.find("huawei-ibmc").unwrap();
         assert!(ensure_field_method(huawei, FieldWriteMethod::HuaweiOemRaw).is_ok());
     }
 }

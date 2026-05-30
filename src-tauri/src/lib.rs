@@ -3,6 +3,7 @@
 pub mod commands;
 pub mod core;
 pub mod error;
+pub mod infra;
 pub mod logging;
 
 /// 构建并运行 Tauri 应用。
@@ -11,9 +12,15 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .manage(commands::AppState::load())
         .invoke_handler(tauri::generate_handler![
             commands::detect_ipmitool,
             commands::list_profiles,
+            commands::add_profile,
+            commands::update_profile,
+            commands::delete_profile,
+            commands::clone_profile,
+            commands::build_write_plan,
         ])
         .run(tauri::generate_context!())
         .expect("启动 FRUBench 失败");
