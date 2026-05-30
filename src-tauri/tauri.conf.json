@@ -26,6 +26,17 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "icon": ["icons/icon.png"]
+    "publisher": "FRUBench",
+    "copyright": "© 2026 FRUBench",
+    "category": "DeveloperTool",
+    "shortDescription": "桌面端 FRU 操作工具",
+    "longDescription": "FRUBench —— 桌面端 FRU 操作工具，把高危的服务器 FRU 读写收敛为可确认、可备份、可校验、可回退的本地流程；支持多 BMC 适配、离线 bin 编辑与批量刷写。",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
   }
 }
