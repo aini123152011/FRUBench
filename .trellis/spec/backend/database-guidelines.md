@@ -1,82 +1,60 @@
 # 数据库规范（后端 / SQLite + sqlx）
 
-> 本地 SQLite 承载两类数据：**写操作审计日志**（高危不可逆操作的追溯）与**批量刷写任务队列**
-> （逐机状态/结果）。不存任何明文密码。
+> 本地 SQLite 承载**写操作审计日志**（高危不可逆操作的追溯）；后续批量刷写任务队列也将入库。
+> 不存任何明文密码。
 
-> 说明：全新工程，以下为团队约定与计划表结构。PR1/PR3 后用 `trellis-update-spec` 回填真实迁移与
-> 查询示例。
-
----
-
-## 选型
-
-- 嵌入式 SQLite，访问层用 **sqlx**（编译期校验 SQL，异步）。DB 文件放应用数据目录
-  （Tauri `app_data_dir`），不入 git。
-- 连接在 `infra/db.rs` 用连接池（`SqlitePool`）初始化，启动时跑迁移。
+> PR3a 已落地审计库（`src-tauri/src/infra/db.rs`）。下列为真实实现；批量任务表为 PR5 计划。
 
 ---
 
-## 迁移
+## 选型与真实实现（PR3a）
 
-- 迁移文件放 `src-tauri/migrations/`，用 sqlx 的 `migrate!` 在启动时自动应用。
-- 一次变更一个迁移文件，文件名带递增序号 + 简述，例：`0001_init_audit.sql`。
-- 不手改已发布的迁移；改结构 = 加新迁移。
+- 嵌入式 SQLite，访问层 **sqlx 0.8**（`runtime-tokio` + `sqlite`，**bundled** sqlite 免系统依赖）。
+- DB 文件在用户数据目录：`<data_dir>/frubench/audit.db`（`AuditDb::open_default()`），不入 git。
+- **同步对外 API**：sqlx 是异步的，但审计调用发生在同步的命令/SafeWrite 流程里。`db.rs` 用一个
+  **专用 current-thread tokio 运行时**（`OnceLock<Runtime>`）`block_on` 桥接，对外暴露同步的
+  `open`/`append`/`recent`。审计不在热路径，单线程运行时足够。
+- 连接 URL：`sqlite://<path>?mode=rwc`（Windows 路径反斜杠转 `/`）；内存库 `sqlite::memory:`（单测用）。
+
+> **Convention：用运行时 `sqlx::query()` 而非编译期 `query!` 宏。** 原因：`query!` 宏需要编译期
+> 连到一个真实 DB（`DATABASE_URL` 或离线缓存），给 CI/新克隆带来额外门槛。审计 SQL 简单、固定，
+> 运行时 `query().bind()` 足够且零构建依赖。**仍坚持参数化绑定（`?`），绝不拼 SQL 字符串。**
 
 ---
 
-## 计划表结构
+## 建表（真实）
+
+`init_schema` 在 `open` 时执行 `CREATE TABLE IF NOT EXISTS`（审计表单一、演进少，暂不引 migrations
+目录；若将来表结构频繁演进，再迁移到 sqlx `migrate!` + `migrations/*.sql`）。
 
 ```sql
--- 写操作审计：每次 SafeWrite 一行
-CREATE TABLE write_audit (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts           TEXT NOT NULL,          -- ISO8601
-    host         TEXT NOT NULL,
-    profile      TEXT NOT NULL,
-    fru_id       INTEGER NOT NULL,
-    changed      TEXT NOT NULL,          -- JSON：改了哪些字段 old→new
-    backup_path  TEXT NOT NULL,          -- 备份 bin 路径（恢复用）
-    result       TEXT NOT NULL,          -- success / verify_mismatch / write_failed / lockback_failed
-    detail       TEXT                    -- 失败详情（已脱敏）
-);
-
--- 批量刷写任务
-CREATE TABLE batch_job (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    created   TEXT NOT NULL,
-    name      TEXT NOT NULL,
-    status    TEXT NOT NULL              -- queued / running / done / failed
-);
-CREATE TABLE batch_item (
-    id        INTEGER PRIMARY KEY AUTOINCREMENT,
-    job_id    INTEGER NOT NULL REFERENCES batch_job(id),
-    host      TEXT NOT NULL,
-    status    TEXT NOT NULL,             -- pending / backed_up / written / verified / failed
-    attempts  INTEGER NOT NULL DEFAULT 0,
-    audit_id  INTEGER REFERENCES write_audit(id)
+CREATE TABLE IF NOT EXISTS write_audit (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          TEXT NOT NULL,    -- 时间戳（见下，非严格日历）
+    host        TEXT NOT NULL,
+    profile     TEXT NOT NULL,
+    fru_id      INTEGER NOT NULL,
+    changed     TEXT NOT NULL,    -- JSON：[{"section","index","new"}]
+    backup_path TEXT NOT NULL,
+    result      TEXT NOT NULL,    -- success / verify_mismatch / write_failed / lockback_failed
+    detail      TEXT              -- 失败详情（已脱敏）
 );
 ```
 
----
+- `result` 由 `commands::execute_safe_write` 据 `SafeWriteResult` 归类，**锁回失败优先级最高**
+  （覆盖其它结果标记）。
+- `ts` 当前是 `epNNNT HH:MM:SSZ` 的简化 UTC 戳（避免引 chrono），仅用于排序/显示；若需严格日历
+  再引时间库。
+- `changed` 只记字段 section/index/新值（序列号/料号等非敏感）；**绝不记密码**。
 
-## 查询模式
-
-- 用 sqlx 的 `query!`/`query_as!` 宏（编译期校验列名/类型）。
-- 参数化绑定（`?`），**绝不字符串拼 SQL**。
-- 批量写入用事务（`pool.begin()`），逐机结果更新放同一事务边界内保证一致。
-
----
-
-## 命名约定
-
-- 表名/列名 `snake_case`，表名单数（`write_audit` 而非 `write_audits`）。
-- 外键列 `<表>_id`；时间戳列统一 ISO8601 文本（SQLite 无原生时间类型）。
+批量任务表（`batch_job` / `batch_item`）为 **PR5 计划**，届时落地：job 状态 + 逐机 item 状态 +
+`audit_id` 外键关联审计；批量逐机更新放事务。
 
 ---
 
 ## 红线 / 常见错误
 
-- ❌ **审计表存密码**——审计只记 host/profile/字段改动，凭据走密钥链（见 logging / 凭据规范）。
-- ❌ 字符串拼 SQL（注入风险）。
-- ❌ 批量逐机更新不放事务，中途崩溃导致状态不一致。
+- ❌ **审计表存密码**——只记 host/profile/字段改动；凭据走 OS 密钥链（见 `infra/credentials.rs`）。
+- ❌ 字符串拼 SQL（注入风险）——一律 `query().bind()`。
 - ❌ 把 DB 文件提交进 git。
+- ❌ 审计写失败阻断主写操作——审计失败只 `warn` 降级，不影响 SafeWrite 结果返回。

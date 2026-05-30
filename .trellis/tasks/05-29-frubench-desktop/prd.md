@@ -236,8 +236,17 @@ reqwest 处理自签证书/ETag 干净、包体最小、原生 OS 密钥链、IP
     typecheck/lint/build 全绿。
   * **留待后续**：SafeWrite execute 尚未接 IPC（前端向导执行步为模拟）；Redfish hook 未接入
     execute 主编排；字节级读回校验（目前字段级）；ipmitool 真实 executor 串联。
-* **PR3 凭据 + 审计**：OS 密钥链集成（Win Cred Mgr / macOS Keychain / Linux Secret Service）；
-  SQLite 审计日志（主机/profile/字段/时间/结果/备份路径）。
+* **PR3 凭据 + 审计**【已完成】（PR3a 后端 + PR3b 前端）：
+  * 后端：keyring 3.6.3 凭据（host+user 为 key，三平台 native）；sqlx 0.8 + SQLite(bundled)
+    审计库（write_audit 表，同步 API 经专用 tokio runtime 桥接，运行时 query 非宏）；
+    **SafeWrite execute 接真实 ipmitool**（ProcessExecutor），执行后落审计（锁回失败优先级最高）；
+    新增 execute_safe_write / save·delete·has_credential / list_audit IPC。审计/凭据失败降级不阻断。
+  * 前端：历史审计页（Table 接 list_audit）；设置页凭据 tab（接 has/delete_credential，最近连接
+    驱动）；FRU 写入向导执行步接 execute_safe_write（真实结果驱动三态，resultKind 归一）；连接
+    成功 save_credential 存密钥链。api/types 加 AuditRecord/SafeWriteResult zod。
+  * 顺带收掉 PR2 遗留：execute 已接真实 IPC（前端不再模拟）。45 单测；前后端检查全绿。
+  * **留待**：真机写入成功路径联调（本机无 ipmitool/BMC）；字节级读回校验；ts 严格日历；
+    备份/恢复页仍占位（备份文件已由 SafeWrite 产出，集中管理 UI 待做）。
 * **PR4 离线 bin**：先 `/frontend-design` 设计 bin 导入/编辑/导出界面；再实现 FRU 二进制编解码
   （Common Header/Chassis/Board/Product + checksum）；导入→解析→复用字段表单编辑→重建 bin→
   导出/整块写回。

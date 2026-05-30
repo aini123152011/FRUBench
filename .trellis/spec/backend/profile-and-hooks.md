@@ -122,5 +122,39 @@ struct PersistedProfiles { builtin_overrides: Vec<Profile>, custom: Vec<Profile>
 | `reset_profile` | id | 内置恢复默认 |
 | `clone_profile` | src_id, new_id, new_name | 克隆为自定义 |
 | `build_write_plan` | conn, profile_id, fru_id, edits, backup_path | 生成脱敏预演计划 |
+| `execute_safe_write` | conn, profile_id, fru_id, edits, backup_path | 执行写入闭环（真实 ipmitool），返回 SafeWriteResult，落审计 |
+| `save_credential` / `delete_credential` / `has_credential` | host, user[, password] | OS 密钥链凭据增删查 |
+| `list_audit` | limit | 最近 N 条写审计（AuditRecord） |
 
-> profile 增删改后必须 `persist::save_store` 落盘。AppState 用 `Mutex<ProfileStore>` 托管。
+> profile 增删改后必须 `persist::save_store` 落盘。AppState 用 `Mutex<ProfileStore>` 托管，并持有
+> `Option<AuditDb>`（打开失败则降级为不记录）。
+
+---
+
+## PR3 契约：凭据与审计
+
+### 凭据（`infra/credentials.rs`，keyring 3.6.3）
+
+- 标识：service=`frubench`，account=`<user>@<host>`。仅存**密码**（敏感）；host/user/profile/cipher
+  等非敏感信息不在密钥链。
+- `save_password` / `get_password`（无条目返回 `Ok(None)`）/ `delete_password`（幂等，无条目视为成功）。
+- 三平台 feature：`apple-native`（macOS）/ `windows-native`（Windows）/ `sync-secret-service`（Linux）。
+- 前端：连接成功 `save_credential`；密钥链不提供枚举，凭据列表由"最近连接"驱动 + `has_credential` 标注。
+
+### 审计（`infra/db.rs`）
+
+- `AuditEntry`（写入）/ `AuditRecord`（读取，含 id/ts，`Serialize` 给前端）。
+- `execute_safe_write` 执行后落审计：`result` 据 `SafeWriteResult` 归类，**锁回失败优先级最高**；
+  `changed` 为 `[{section,index,new}]` JSON（无密码）；审计写失败只 warn 降级，不阻断写结果返回。
+- 详见 [数据库规范](./database-guidelines.md)。
+
+### SafeWriteResult（IPC 返回，前端 zod 校验）
+
+```
+{ outcome: "Success" | {VerifyMismatch:{detail}} | {WriteFailed:{detail}},
+  backup_path: string,
+  lock_back_failure: null | { manual_relock: string[], detail } }
+```
+
+前端 `resultKind()` 归一：`lock_back_failure` 非空 → lockfail（最高优先）；否则 Success→success，
+其余→mismatch（红条）。
