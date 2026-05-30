@@ -210,23 +210,32 @@ reqwest 处理自签证书/ETag 干净、包体最小、原生 OS 密钥链、IP
 * **PR1 脚手架**：Tauri 2.x + React/TS 工程骨架；Rust ipmitool 执行器（argv 数组 + `-P` 传密码，
   禁 shell；密码按 argv 位置脱敏）；`ipmitool -V` 探测 + 混合路径解析；profile 数据模型
   （命令集/Hook/cipher 声明）；单测覆盖命令构造与 profile 选择。【已完成】
-* **PR2 SafeWrite 闭环 + Profile 管理**（体量较大）：
-  * 前端：Ant Design `Layout.Sider` 侧栏导航骨架（7 页，PR2 实现连接管理/FRU 读写/Profile 管理
-    三页，其余占位）。
-    - 连接管理：两列（连接表单 + 最近连接）。
-    - FRU 读写：槽位下拉 + 三区两列卡片 + 全字段（含空值）可编 + dirty 派生 + 命令预演 + 三态结果。
-    - Profile 管理：列表（内置只读 + 自定义）+ 克隆/新建/编辑/删除 + Hook 编辑器
-      （IPMI raw / Redfish 两种表单切换，phase + must_run_on_failure）。
+* **PR2 SafeWrite 闭环 + BMC 适配**【已完成】（含 PR2a 后端 + PR2b 前端，交互打磨多轮）：
+  * 前端（C「暖纸档案」方向，antd 6）：桌面三段外壳 + **四域分组侧栏**（单机操作/批量/数据/系统，
+    共 8 页）；PR2b 实现连接管理、FRU 读写、**BMC 适配**（原 Profile 管理改名）、设置（横向 Tabs：
+    ipmitool/凭据/升级/关于·帮助）四页，其余占位（含新增「备份/恢复」）。
+    - 连接管理：两列（连接表单 + 最近连接点击回填）。
+    - FRU 读写：槽位下拉 + 三区全字段（含空值）可编 + dirty 派生；**三合一向导**（预演→执行→
+      结果，单 Modal，命令脱敏、逐步状态、三态结果）。
+    - BMC 适配：**内置部分可编辑**（Hook/cipher/名称可改、字段写方式锁定、可恢复默认）+ 自定义
+      增删改克隆；Hook 编辑器 IPMI raw / Redfish 切换 + **applies_to_fru 适用槽位**。
+    - 全局态 Zustand（密码不入 store）；IPC 经 api/ + zod 校验。
   * 后端：
-    - profile 从硬编码改为**可持久化模型**（内置只读种子 + 用户自定义存本地，PR2 可先存 JSON/配置，
-      PR3 与 SQLite 统一）。Hook 模型支持 IPMI raw 与 Redfish 两种 step。
-    - SafeWrite 闭环：连接(`mc info`)/读取/`fru print` 解析/字段写（标准 + 华为 OEM raw）/时间戳
-      备份/写入/字段+字节读回校验/数据驱动写保护 Hook（`Drop`/scopeguard 保证锁回）。
-    - Redfish hook（reqwest）：GET 取 ETag → POST 带 If-Match，自签证书开关；用于 huakun 主板解锁/
-      锁回，不读写 FRU 数据。
-    - 6 个 profile 全覆盖；读回不一致与锁回失败的安全行为。
-  * 单测：命令构造（含 Redfish 请求构造）、profile 持久化与内置只读保护、Hook 顺序与
-    must_run_on_failure、读回校验、脱敏。
+    - profile 可持久化模型（内置 override + 自定义，JSON 存；PR3 并入 SQLite）。**内置部分可编辑**
+      （字段写方式锁定、reset_to_default 恢复默认）。**删掉 generic，内置剩 5 个**；`huawei-ibmc`
+      改 id 为 `ibmc`、显示名 iBMC。
+    - Hook 模型：phase + must_run_on_failure + **applies_to_fru（按 fru_id 过滤）** + action
+      （IpmiRaw / Redfish）。修正 HuaKun §1.6：主板(0) Redfish、BMC板(1) GPIO。
+    - SafeWrite 闭环：备份(失败即止)→预演(脱敏)→pre-hook→写(标准/华为OEM raw)→读回校验(不一致
+      不重试)→post-hook 锁回（scopeguard 保证）；锁回失败独立上报脱敏重锁命令。
+    - Redfish hook（reqwest）：**action_url(POST) + etag_url(GET 取 ETag 的资源)** 拆分，自签开关；
+      带 Oem 的 action 端点不能直接 GET 取 ETag。run_ipmi_hook 遇 Redfish 显式报错（待真机串联）。
+    - IPC：detect_ipmitool / list/add/update/reset/delete/clone_profile / build_write_plan。
+  * 单测 41 个（命令构造、profile 持久化与内置可编辑/恢复默认、HuaKun 按 fru 分流、SafeWrite
+    备份失败中止/写失败锁回/锁回失败/读回不一致、脱敏全覆盖）；fmt/clippy/test 全绿；前端
+    typecheck/lint/build 全绿。
+  * **留待后续**：SafeWrite execute 尚未接 IPC（前端向导执行步为模拟）；Redfish hook 未接入
+    execute 主编排；字节级读回校验（目前字段级）；ipmitool 真实 executor 串联。
 * **PR3 凭据 + 审计**：OS 密钥链集成（Win Cred Mgr / macOS Keychain / Linux Secret Service）；
   SQLite 审计日志（主机/profile/字段/时间/结果/备份路径）。
 * **PR4 离线 bin**：先 `/frontend-design` 设计 bin 导入/编辑/导出界面；再实现 FRU 二进制编解码

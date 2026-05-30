@@ -3,9 +3,8 @@
 > FRUBench 后端 = Tauri 应用的 Rust 侧（`src-tauri/`）。承载 ipmitool 进程编排、SafeWrite 闭环、
 > profile 适配、Redfish、凭据/密钥链、本地 SQLite。前端 React/TS 见 [`../frontend/`](../frontend/index.md)。
 
-> 本项目为全新工程。下列规范是基于已确认技术栈（Tauri 2.x + Rust + SQLite）与领域需求
-> （`docs/REQUIREMENTS.md`）的**团队约定**；真实代码示例待 PR1 脚手架落地后用
-> `trellis-update-spec` 回填。
+> 本项目技术栈：Tauri 2.x + Rust + SQLite。PR1/PR2 已落地，下列规范多数已有真实代码支撑
+> （见 `src-tauri/src/`）；仍有标注"约定/计划"的部分待后续 PR 落实。
 
 ---
 
@@ -14,6 +13,7 @@
 | 规范 | 说明 |
 |------|------|
 | [目录结构](./directory-structure.md) | Tauri/Rust 模块布局，分层依赖（commands/core/infra） |
+| [Profile/Hook/SafeWrite 契约](./profile-and-hooks.md) | **profile 模型、Hook(fru_id/Redfish ETag)、SafeWrite 闭环、IPC 清单** |
 | [错误处理](./error-handling.md) | `FruError` 模型、`?` 传播、**SafeWrite 保证锁回** |
 | [日志规范](./logging-guidelines.md) | tracing、级别、**密码脱敏红线**、审计字段 |
 | [数据库规范](./database-guidelines.md) | SQLite/sqlx、审计表、批量任务、事务 |
@@ -32,8 +32,10 @@
 3. 涉及密码/凭据吗？→ 用 `-P` 但日志/预览脱敏；凭据走密钥链，不落 DB/日志。
 4. 涉及 FRU 写入吗？→ 必须走 SafeWrite：备份（失败即止）→ 预演 → pre-hook → 写 →
    读回校验（不一致不重试）→ post-hook 保证锁回。
-5. 要加新 BMC 厂商吗？→ 在 `profile.rs` 加声明，不改控制流。
-6. 命令构造/profile/校验逻辑 → 计划怎么单测？
+5. 要加新 BMC 厂商吗？→ 在 `profile.rs` 加声明，不改控制流。内置部分可编辑但**字段写方式锁定**。
+6. 涉及写保护 Hook 吗？→ Hook 有 `applies_to_fru`，按 fru_id 过滤（`hooks_for(phase, fru_id)`）；
+   Redfish Hook 的 ETag 走独立 `etag_url` 资源，**不要 GET action_url**。见 [Profile/Hook 契约](./profile-and-hooks.md)。
+7. 命令构造/profile/校验逻辑 → 计划怎么单测？
 
 ---
 
