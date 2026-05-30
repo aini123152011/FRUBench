@@ -83,15 +83,7 @@ export interface FieldEditDto {
   value: string;
 }
 
-/** FRU 字段（前端模型：含原值与当前值，dirty 由派生比较得出）。 */
-export interface FruField {
-  key: string;
-  section: "c" | "b" | "p";
-  index: number;
-  original: string;
-  current: string;
-  readonly?: boolean;
-}
+/** FRU 字段编辑后续：前端区/字段模型见 features/fru/areaModel.ts（AreaModel/AreaFieldModel）。 */
 
 /** 离线 bin：FRU 镜像 DTO（对应后端 FruImageDto）。 */
 export const FieldDtoSchema = z.object({ value: z.string(), type_code: z.number() });
@@ -141,6 +133,24 @@ export const AuditRecordSchema = z.object({
   detail: z.string().nullable(),
 });
 export type AuditRecord = z.infer<typeof AuditRecordSchema>;
+
+/** 一个历史备份文件（对应后端 BackupFile）。 */
+export const BackupFileSchema = z.object({
+  name: z.string(),
+  path: z.string(),
+  size: z.number(),
+  modified: z.number(),
+});
+export type BackupFile = z.infer<typeof BackupFileSchema>;
+
+/** 命令清单的一项 / 一节（对应后端 CommandRefItem / CommandRefSection）。 */
+export const CommandRefItemSchema = z.object({ label: z.string(), command: z.string() });
+export const CommandRefSectionSchema = z.object({
+  title: z.string(),
+  desc: z.string(),
+  items: z.array(CommandRefItemSchema),
+});
+export type CommandRefSection = z.infer<typeof CommandRefSectionSchema>;
 
 /** SafeWrite 执行结果（对应后端 SafeWriteResult）。 */
 export const WriteOutcomeSchema = z.union([
