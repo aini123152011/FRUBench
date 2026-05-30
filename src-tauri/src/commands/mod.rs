@@ -8,23 +8,30 @@ use std::sync::Mutex;
 use crate::core::command_builder::{Connection, Section};
 use crate::core::ipmitool::{IpmitoolInfo, IpmitoolResolver};
 use crate::core::profile::{Profile, ProfileStore};
-use crate::core::safe_write::{self, FieldEdit, PlanStep};
-use crate::infra::persist;
+use crate::core::safe_write::{self, FieldEdit, PlanStep, ProcessExecutor, SafeWriteResult};
+use crate::infra::db::{AuditDb, AuditEntry, AuditRecord};
+use crate::infra::{credentials, persist};
 
-/// Tauri 托管的 profile 存储。
+/// Tauri 托管的应用状态：profile 存储 + 审计库。
 pub struct AppState {
     pub profiles: Mutex<ProfileStore>,
+    /// 审计库（打开失败则为 None，审计降级为不记录但不阻断写操作）。
+    pub audit: Option<AuditDb>,
 }
 
 impl AppState {
-    /// 启动时从磁盘加载（失败则退回仅内置，不阻断启动）。
+    /// 启动时从磁盘加载（失败则退回仅内置/无审计，不阻断启动）。
     pub fn load() -> Self {
         let store = persist::load_store().unwrap_or_else(|e| {
             tracing::warn!(error = %e, "加载自定义 profile 失败，退回仅内置");
             ProfileStore::new()
         });
+        let audit = AuditDb::open_default()
+            .map_err(|e| tracing::warn!(error = %e, "打开审计库失败，审计降级"))
+            .ok();
         Self {
             profiles: Mutex::new(store),
+            audit,
         }
     }
 }
@@ -142,3 +149,110 @@ impl From<FieldEditDto> for FieldEdit {
 }
 
 // Connection 需要可反序列化（IPC 入参）。
+
+// ===== 凭据（OS 密钥链） =====
+
+/// 保存 BMC 密码到密钥链。
+#[tauri::command]
+pub fn save_credential(host: String, user: String, password: String) -> Result<(), String> {
+    credentials::save_password(&host, &user, &password).map_err(|e| e.to_user_message())
+}
+
+/// 删除密钥链中的 BMC 密码。
+#[tauri::command]
+pub fn delete_credential(host: String, user: String) -> Result<(), String> {
+    credentials::delete_password(&host, &user).map_err(|e| e.to_user_message())
+}
+
+/// 查询密钥链是否已存某主机/用户的密码（不返回密码本身）。
+#[tauri::command]
+pub fn has_credential(host: String, user: String) -> Result<bool, String> {
+    credentials::get_password(&host, &user)
+        .map(|p| p.is_some())
+        .map_err(|e| e.to_user_message())
+}
+
+// ===== SafeWrite 执行（接真实 ipmitool） =====
+
+/// 执行 FRU 写入闭环（备份→预演已确认→pre-hook→写→读回校验→post-hook 锁回），落审计。
+///
+/// 真机依赖：本机无 ipmitool/BMC 时探测/执行会失败并返回中文错误（代码已就绪，待真机联调）。
+#[tauri::command]
+pub fn execute_safe_write(
+    state: tauri::State<AppState>,
+    conn: Connection,
+    profile_id: String,
+    fru_id: u8,
+    edits: Vec<FieldEditDto>,
+    backup_path: String,
+) -> Result<SafeWriteResult, String> {
+    // 解析 ipmitool（配置→sidecar→PATH）
+    let info = IpmitoolResolver::new()
+        .detect()
+        .map_err(|e| e.to_user_message())?;
+    let exec = ProcessExecutor::new(info.path);
+
+    // 取 profile（克隆出来，避免持锁跨越执行）
+    let profile = {
+        let store = state.profiles.lock().unwrap();
+        store
+            .find(&profile_id)
+            .map_err(|e| e.to_user_message())?
+            .clone()
+    };
+    let edits: Vec<FieldEdit> = edits.into_iter().map(Into::into).collect();
+
+    let result = safe_write::execute(&exec, &conn, &profile, fru_id, &edits, &backup_path);
+
+    // 落审计（失败不阻断返回结果）
+    if let Some(db) = &state.audit {
+        let (result_kind, detail) = match &result.outcome {
+            safe_write::WriteOutcome::Success => ("success", None),
+            safe_write::WriteOutcome::VerifyMismatch { detail } => {
+                ("verify_mismatch", Some(detail.clone()))
+            }
+            safe_write::WriteOutcome::WriteFailed { detail } => {
+                ("write_failed", Some(detail.clone()))
+            }
+        };
+        // 锁回失败优先级最高，覆盖结果标记
+        let (result_kind, detail) = match &result.lock_back_failure {
+            Some(lf) => ("lockback_failed", Some(lf.detail.clone())),
+            None => (result_kind, detail),
+        };
+        let changed = serde_json::to_string(
+            &edits
+                .iter()
+                .map(|e| {
+                    serde_json::json!({"section": e.section.tag(), "index": e.index, "new": e.value})
+                })
+                .collect::<Vec<_>>(),
+        )
+        .unwrap_or_else(|_| "[]".into());
+        let entry = AuditEntry {
+            host: conn.host.clone(),
+            profile: profile_id.clone(),
+            fru_id,
+            changed,
+            backup_path: result.backup_path.clone(),
+            result: result_kind.into(),
+            detail,
+        };
+        if let Err(e) = db.append(&entry) {
+            tracing::warn!(error = %e, "写审计失败（不影响写操作结果）");
+        }
+    }
+
+    Ok(result)
+}
+
+// ===== 审计查询 =====
+
+/// 最近 N 条写操作审计。
+#[tauri::command]
+pub fn list_audit(state: tauri::State<AppState>, limit: i64) -> Result<Vec<AuditRecord>, String> {
+    match &state.audit {
+        Some(db) => db.recent(limit).map_err(|e| e.to_user_message()),
+        None => Ok(vec![]),
+    }
+}

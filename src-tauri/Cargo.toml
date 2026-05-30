@@ -28,6 +28,12 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 scopeguard = "1.2.0"
 # 解析应用配置目录（自定义 profile 持久化）
 dirs = "6.0.0"
+# OS 密钥链凭据存储（三平台 native 后端）
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+# 本地 SQLite 审计日志（sqlx + bundled sqlite，免系统依赖）
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
+# sqlx 异步桥接到同步命令层（block_on）
+tokio = { version = "1", features = ["rt", "rt-multi-thread"] }
 
 [features]
 # 默认启用自定义协议，Tauri 生产构建需要

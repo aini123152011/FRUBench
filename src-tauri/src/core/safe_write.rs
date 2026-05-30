@@ -171,6 +171,26 @@ pub trait IpmiExecutor {
     fn run(&self, argv: &[String]) -> crate::error::Result<String>;
 }
 
+/// 真实执行器：用已解析的 ipmitool 路径 spawn 进程（argv 数组、禁 shell）。
+pub struct ProcessExecutor {
+    program: String,
+}
+
+impl ProcessExecutor {
+    /// `program` 为已探测/配置的 ipmitool 路径或可执行名。
+    pub fn new(program: impl Into<String>) -> Self {
+        Self {
+            program: program.into(),
+        }
+    }
+}
+
+impl IpmiExecutor for ProcessExecutor {
+    fn run(&self, argv: &[String]) -> crate::error::Result<String> {
+        crate::core::ipmitool::run(&self.program, argv)
+    }
+}
+
 /// SafeWrite 单次执行结果。
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum WriteOutcome {
@@ -531,5 +551,14 @@ mod tests {
         let joined = write.commands.join("\n");
         assert!(joined.contains("0x30 0x90 0x03"), "应含清事务");
         assert!(joined.contains("0x30 0x90 0x06"), "应含提交事务");
+    }
+
+    #[test]
+    fn process_executor_errors_on_missing_binary() {
+        // 真实执行器走进程：不存在的二进制应返回错误（而非 panic）。
+        // 真机命令验证留待有 ipmitool/BMC 时联调。
+        let exec = ProcessExecutor::new("/no/such/frubench-ipmitool-xyz");
+        let r = exec.run(&["mc".into(), "info".into()]);
+        assert!(r.is_err());
     }
 }

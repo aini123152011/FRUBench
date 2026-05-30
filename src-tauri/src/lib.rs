@@ -22,6 +22,11 @@ pub fn run() {
             commands::delete_profile,
             commands::clone_profile,
             commands::build_write_plan,
+            commands::save_credential,
+            commands::delete_credential,
+            commands::has_credential,
+            commands::execute_safe_write,
+            commands::list_audit,
         ])
         .run(tauri::generate_context!())
         .expect("启动 FRUBench 失败");
