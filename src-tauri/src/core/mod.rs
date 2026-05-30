@@ -7,6 +7,7 @@
 //! - [`safe_write`]：SafeWrite 安全写闭环（备份→预演→写→校验→保证锁回）。
 
 pub mod command_builder;
+pub mod fru_binary;
 pub mod fru_parse;
 pub mod ipmitool;
 pub mod profile;
