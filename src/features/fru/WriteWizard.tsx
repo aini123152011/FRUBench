@@ -7,8 +7,8 @@ import {
   CheckCircleOutlined, LoadingOutlined,
 } from "@ant-design/icons";
 import { App as AntApp } from "antd";
-import { buildWritePlan } from "../../api";
-import type { Connection, FieldEditDto, PlanStep } from "../../types";
+import { buildWritePlan, executeSafeWrite } from "../../api";
+import { resultKind, type Connection, type FieldEditDto, type PlanStep } from "../../types";
 
 const { Text, Paragraph } = Typography;
 
@@ -64,6 +64,8 @@ export function WriteWizard({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   /** 执行中失败落在哪一步（用于把该步标红）。 */
   const [failedStep, setFailedStep] = useState<number | null>(null);
+  /** 后端执行报错（如本机无 ipmitool），展示在结果区。 */
+  const [execError, setExecError] = useState<string | null>(null);
 
   // 拉取脱敏预演计划（父组件用 key 控制重挂载以复位状态；状态仅在 async 回调里设置）
   useEffect(() => {
@@ -80,33 +82,46 @@ export function WriteWizard({
   const visibleSteps = open ? steps : null;
 
   /**
-   * 执行：逐步推进 antd Steps 状态。
-   * 本机无 ipmitool，这里用定时器模拟逐步推进，最终落到读回不一致（演示）。
-   * 接真机时把每步替换为真实 IPC 调用，并按 SafeWrite 返回设置 outcome / failedStep。
+   * 执行：调用后端 execute_safe_write（一次原子执行整条闭环），同时乐观推进 Steps 动画；
+   * 结果返回后落到真实终态（读回不一致/锁回失败把对应步标红）。
+   * 本机无 ipmitool/BMC 时后端会返回错误，归类为写失败红条。
    */
   const runWrite = () => {
     if (!visibleSteps) return;
     setPhase("running");
     const verifyIdx = visibleSteps.findIndex((s) => s.kind === "verify");
+    const backup = `backup-${conn.host}-${fruId}-${new Date().toISOString().replace(/[:.]/g, "").slice(0, 15)}.bin`;
+
+    // 乐观动画：执行期间逐步点亮（不代表真实进度，仅视觉反馈）
     let i = 0;
-    let failed: number | null = null;
-    const tick = () => {
-      if (i >= visibleSteps.length) {
-        // 执行结束：据是否有失败步给出终态（演示落到读回不一致）
-        setOutcome(failed !== null ? "mismatch" : "success");
+    const timer = setInterval(() => {
+      if (i < visibleSteps.length - 1) {
+        i += 1;
+        setActiveStep(i);
+      }
+    }, 400);
+
+    executeSafeWrite(conn, profileId, fruId, edits, backup)
+      .then((r) => {
+        const kind = resultKind(r);
+        setOutcome(kind);
+        // 把失败定位到相应步：锁回失败标最后一步、读回不一致标 verify 步
+        if (kind === "lockfail") setFailedStep(visibleSteps.length - 1);
+        else if (kind === "mismatch") setFailedStep(verifyIdx >= 0 ? verifyIdx : null);
+        else setFailedStep(null);
+      })
+      .catch((e: unknown) => {
+        // 后端执行报错（如本机无 ipmitool）：归为写失败，标到写入步
+        setOutcome("mismatch");
+        setExecError(String(e));
+        const writeIdx = visibleSteps.findIndex((s) => s.kind === "write");
+        setFailedStep(writeIdx >= 0 ? writeIdx : verifyIdx);
+      })
+      .finally(() => {
+        clearInterval(timer);
+        setActiveStep(visibleSteps.length - 1);
         setPhase("done");
-        return;
-      }
-      setActiveStep(i);
-      // 演示：在校验步落到"读回不一致"，后续锁回仍执行（must_run）
-      if (i === verifyIdx) {
-        failed = i;
-        setFailedStep(i);
-      }
-      i += 1;
-      setTimeout(tick, 480);
-    };
-    tick();
+      });
   };
 
   /** 单步在 antd Steps 中的 status。 */
@@ -177,11 +192,17 @@ export function WriteWizard({
         )}
         {phase === "done" && outcome === "mismatch" && (
           <Alert style={{ marginBottom: 14 }} type="error" showIcon icon={<CloseCircleOutlined />}
-            message="读回校验不一致 — 已停止，未自动重试"
+            message={execError ? "写入未完成 — 执行出错" : "读回校验不一致 — 已停止，未自动重试"}
             description={
               <div>
-                <Paragraph style={{ marginBottom: 8 }}>写入命令返回成功，但读回字段与预期不符。设备状态存疑，请人工核查，备份已保留。</Paragraph>
-                <div className="cmd-block">Product Asset Tag&nbsp;&nbsp;期望 <span style={{ color: "#52c41a" }}>ASSET-0099</span>&nbsp;&nbsp;实读 <span style={{ color: "#ff7875" }}>ASSET-0012</span></div>
+                {execError ? (
+                  <>
+                    <Paragraph style={{ marginBottom: 8 }}>执行过程报错，写入可能未生效。请核查后重试；备份已保留。</Paragraph>
+                    <div className="cmd-block">{execError}</div>
+                  </>
+                ) : (
+                  <Paragraph style={{ marginBottom: 0 }}>写入命令返回成功，但读回字段与预期不符。设备状态存疑，请人工核查，备份已保留。详情见历史审计。</Paragraph>
+                )}
               </div>
             } />
         )}

@@ -1,8 +1,14 @@
 /** 设置页：横向 Tabs —— ipmitool 路径 / 凭据管理 / 升级检测 / 关于·帮助。 */
-import { Card, Tabs, Form, Input, Button, Space, Alert, Descriptions, Typography, Divider, Table, Tag } from "antd";
+import { useEffect, useState } from "react";
+import {
+  Card, Tabs, Form, Input, Button, Space, Alert, Descriptions, Typography, Divider, Table, Tag,
+  Empty, App as AntApp,
+} from "antd";
 import {
   FolderOpenOutlined, KeyOutlined, CloudDownloadOutlined, InfoCircleOutlined, ApiOutlined,
 } from "@ant-design/icons";
+import { hasCredential, deleteCredential } from "../../api";
+import { useAppStore } from "../../stores/appStore";
 
 const { Paragraph, Text, Link } = Typography;
 
@@ -42,28 +48,63 @@ function IpmitoolTab() {
 
 /** 凭据管理（OS 密钥链）。 */
 function CredentialTab() {
+  const { message } = AntApp.useApp();
+  const recent = useAppStore((s) => s.recent);
+  const [stored, setStored] = useState<Record<string, boolean>>({});
+  const rowKey = (host: string, user: string) => `${user}@${host}`;
+
+  const refresh = () => {
+    Promise.all(
+      recent.map(async (r) => [rowKey(r.host, r.user), await hasCredential(r.host, r.user).catch(() => false)] as const),
+    ).then((pairs) => setStored(Object.fromEntries(pairs)));
+  };
+  useEffect(refresh, [recent]);
+
+  const remove = async (host: string, user: string) => {
+    try {
+      await deleteCredential(host, user);
+      message.success("已移除凭据");
+      refresh();
+    } catch (e) {
+      message.error(String(e));
+    }
+  };
+
+  // 凭据条目来自最近连接（密钥链本身不提供枚举 API）；按是否已存密码区分
+  const data = recent.map((r) => ({ ...r, key: rowKey(r.host, r.user), has: stored[rowKey(r.host, r.user)] ?? false }));
+
   return (
-    <div style={{ maxWidth: 720 }}>
+    <div style={{ maxWidth: 760 }}>
       <Alert
         style={{ marginBottom: 16 }}
         type="info"
         showIcon
-        message="凭据加密存储于操作系统密钥链（Windows Credential Manager / macOS Keychain / Linux Secret Service）。密码绝不落明文日志，传给 ipmitool 时经 -P 但日志/预演脱敏。"
+        message="凭据加密存储于操作系统密钥链（Windows Credential Manager / macOS Keychain / Linux Secret Service）。密码绝不落明文日志，传给 ipmitool 时经 -P 但日志/预演脱敏。列表来自最近连接（密钥链不提供枚举）。"
       />
       <Table
         size="small"
-        rowKey="host"
+        rowKey="key"
         pagination={false}
+        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无最近连接" /> }}
         columns={[
           { title: "主机", dataIndex: "host", render: (v: string) => <span className="mono">{v}</span> },
           { title: "用户", dataIndex: "user" },
-          { title: "Profile", dataIndex: "profile", render: (v: string) => <Tag variant="filled">{v}</Tag> },
-          { title: "操作", width: 120, render: () => <Button size="small" danger>移除凭据</Button> },
+          { title: "Profile", dataIndex: "profileId", render: (v: string) => <Tag variant="filled">{v}</Tag> },
+          {
+            title: "密钥链",
+            dataIndex: "has",
+            width: 110,
+            render: (has: boolean) => (has ? <Tag color="green" variant="filled">已存密码</Tag> : <Tag variant="filled">未存</Tag>),
+          },
+          {
+            title: "操作",
+            width: 110,
+            render: (_: unknown, r: { host: string; user: string; has: boolean }) => (
+              <Button size="small" danger disabled={!r.has} onClick={() => remove(r.host, r.user)}>移除凭据</Button>
+            ),
+          },
         ]}
-        dataSource={[
-          { host: "10.20.30.40", user: "Administrator", profile: "OpenBMC A+X" },
-          { host: "192.168.1.12", user: "root", profile: "iBMC" },
-        ]}
+        dataSource={data}
       />
     </div>
   );

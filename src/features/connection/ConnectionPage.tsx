@@ -9,7 +9,7 @@ import {
   ThunderboltOutlined, DownloadOutlined, HistoryOutlined, CloudServerOutlined,
   CheckCircleOutlined,
 } from "@ant-design/icons";
-import { detectIpmitool, listProfiles } from "../../api";
+import { detectIpmitool, listProfiles, saveCredential } from "../../api";
 import { useAppStore, type RecentConn } from "../../stores/appStore";
 import type { IpmitoolInfo, Profile } from "../../types";
 
@@ -43,11 +43,19 @@ export function ConnectionPage() {
     message.success(`已回填：${r.host}`);
   };
 
-  const onConnect = () => {
+  const onConnect = async () => {
     const v = form.getFieldsValue();
     setCurrent({ host: v.host, user: v.user, profileId: v.profileId, cipher: v.cipher, fruId: v.fruId ?? 0 });
     setConnected(true);
     pushRecent({ host: v.host, user: v.user, profileId: v.profileId, cipher: v.cipher, at: "刚刚" });
+    // 密码存入 OS 密钥链（加密持久化；前端 store 不长期持有明文）
+    if (v.password) {
+      try {
+        await saveCredential(v.host, v.user, v.password);
+      } catch (e) {
+        message.warning(`凭据未能存入密钥链：${String(e)}`);
+      }
+    }
     message.success("已连接（演示）");
   };
 

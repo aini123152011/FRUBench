@@ -6,11 +6,15 @@ import {
   IpmitoolInfoSchema,
   ProfileSchema,
   PlanStepSchema,
+  AuditRecordSchema,
+  SafeWriteResultSchema,
+  type AuditRecord,
   type Connection,
   type FieldEditDto,
   type IpmitoolInfo,
   type PlanStep,
   type Profile,
+  type SafeWriteResult,
 } from "../types";
 import { z } from "zod";
 
@@ -65,4 +69,40 @@ export async function buildWritePlan(
     backupPath,
   });
   return z.array(PlanStepSchema).parse(raw);
+}
+
+// ===== 凭据（OS 密钥链） =====
+
+/** 保存 BMC 密码到密钥链。 */
+export async function saveCredential(host: string, user: string, password: string): Promise<void> {
+  await invoke("save_credential", { host, user, password });
+}
+
+/** 删除密钥链中的 BMC 密码。 */
+export async function deleteCredential(host: string, user: string): Promise<void> {
+  await invoke("delete_credential", { host, user });
+}
+
+/** 查询密钥链是否已存某主机/用户的密码。 */
+export async function hasCredential(host: string, user: string): Promise<boolean> {
+  return z.boolean().parse(await invoke("has_credential", { host, user }));
+}
+
+// ===== SafeWrite 执行 + 审计 =====
+
+/** 执行 FRU 写入闭环（真实 ipmitool），返回结果。 */
+export async function executeSafeWrite(
+  conn: Connection,
+  profileId: string,
+  fruId: number,
+  edits: FieldEditDto[],
+  backupPath: string,
+): Promise<SafeWriteResult> {
+  const raw = await invoke("execute_safe_write", { conn, profileId, fruId, edits, backupPath });
+  return SafeWriteResultSchema.parse(raw);
+}
+
+/** 最近 N 条写操作审计。 */
+export async function listAudit(limit: number): Promise<AuditRecord[]> {
+  return z.array(AuditRecordSchema).parse(await invoke("list_audit", { limit }));
 }

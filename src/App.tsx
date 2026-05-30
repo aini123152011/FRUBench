@@ -5,6 +5,7 @@ import { ConnectionPage } from "./features/connection/ConnectionPage";
 import { FruPage } from "./features/fru/FruPage";
 import { ProfilePage } from "./features/profile/ProfilePage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { AuditPage } from "./features/audit/AuditPage";
 import { Placeholder } from "./features/Placeholder";
 
 export function App() {
@@ -34,7 +35,7 @@ export function App() {
       body = <Placeholder title="备份/恢复：集中查看历史备份 bin、检索、一键回写恢复（备份永不自动删）" pr="PR3" />;
       break;
     case "audit":
-      body = <Placeholder title="历史审计：每次写操作的主机/profile/字段/时间/结果/备份路径" pr="PR3" />;
+      body = <AuditPage />;
       break;
     default:
       body = <ConnectionPage />;

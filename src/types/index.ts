@@ -92,3 +92,42 @@ export interface FruField {
   current: string;
   readonly?: boolean;
 }
+
+/** 一条写操作审计记录（对应后端 AuditRecord）。 */
+export const AuditRecordSchema = z.object({
+  id: z.number(),
+  ts: z.string(),
+  host: z.string(),
+  profile: z.string(),
+  fru_id: z.number(),
+  changed: z.string(),
+  backup_path: z.string(),
+  result: z.string(),
+  detail: z.string().nullable(),
+});
+export type AuditRecord = z.infer<typeof AuditRecordSchema>;
+
+/** SafeWrite 执行结果（对应后端 SafeWriteResult）。 */
+export const WriteOutcomeSchema = z.union([
+  z.literal("Success"),
+  z.object({ VerifyMismatch: z.object({ detail: z.string() }) }),
+  z.object({ WriteFailed: z.object({ detail: z.string() }) }),
+]);
+export const LockBackFailureSchema = z.object({
+  manual_relock: z.array(z.string()),
+  detail: z.string(),
+});
+export const SafeWriteResultSchema = z.object({
+  outcome: WriteOutcomeSchema,
+  backup_path: z.string(),
+  lock_back_failure: LockBackFailureSchema.nullable(),
+});
+export type SafeWriteResult = z.infer<typeof SafeWriteResultSchema>;
+
+/** 把后端 outcome 归一为前端三态标签（含锁回失败覆盖）。 */
+export function resultKind(r: SafeWriteResult): "success" | "mismatch" | "lockfail" {
+  if (r.lock_back_failure) return "lockfail";
+  if (r.outcome === "Success") return "success";
+  if (typeof r.outcome === "object" && "VerifyMismatch" in r.outcome) return "mismatch";
+  return "mismatch"; // WriteFailed 也按"失败/需人工核查"呈现为 mismatch 类红条
+}
